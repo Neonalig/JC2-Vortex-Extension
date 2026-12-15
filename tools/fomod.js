@@ -56,6 +56,9 @@ const mods = {
         'Attach the second anchor without the initial jolt. You can still retract the tether manually.', true),
       controls('Add Release Tether and Retract Tether to Key Mapping.',
         'Use V to release and B to retract when those keys are free.'),
+      toggle('Cancel Reel', 'CancelReel',
+        'Press Crouch (Left Ctrl by default) to cancel a grapple reel.',
+        'Disable the Cancel Reel action and prompt added by Independent Tether.', true),
     ],
   },
   'Parachute Momentum Fix': {
