@@ -55,6 +55,12 @@ Install mod ZIPs on Mods. Use Vortex conflict rules or individual file overrides
 
 For setup failures, include the JC2 setup check entries from vortex.log and the mod archive layout.
 
+## Launch diagnostics
+
+When Vortex sees Just Cause 2 close shortly after launch or finds a new JC2 crash report, it offers **View Diagnostics**. The dialog points to updated mod logs, the Vortex log, and any available Windows report or dump. It also identifies the Steam startup exit code when Vortex records it.
+
+Launch monitoring follows the JC2 process tracked by Vortex. A quick close can also be a normal exit. The extension reads existing reports and dumps without creating or sending them.
+
 ## FOMOD
 
 Vortex handles fomod/ModuleConfig.xml. Use paths relative to the game folder. Set loose destinations to dropzone/ followed by the lowercase filename. The JC2 archive router does not run after a FOMOD selection.

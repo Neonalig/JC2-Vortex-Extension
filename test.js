@@ -8,6 +8,7 @@ const { preselectControls } = require('./controls-install');
 const { dependencyReducer, deployedFiles } = require('./fomod-dependencies');
 const patch = require('./patch');
 const { headers, enable } = require('./pe');
+const { inspectLaunch } = require('./launch-diagnostics');
 
 async function fixture(t) {
   await fs.mkdir('build', { recursive: true });
@@ -16,6 +17,45 @@ async function fixture(t) {
   await fs.writeFile(path.join(dir, 'JustCause2.exe'), 'unknown');
   return dir;
 }
+
+test('launch diagnostics report fresh JC2 evidence and the Steam startup exit', async t => {
+  const root = await fixture(t);
+  const localAppData = path.join(root, 'Local');
+  const vortexLog = path.join(root, 'vortex.log');
+  const start = Date.now() - 5000;
+  const stop = start + 2000;
+  const fresh = new Date(start + 500);
+  const stale = new Date(start - 500);
+  const logs = path.join(root, 'JC2GrappleAimAssist.log');
+  const dump = path.join(localAppData, 'CrashDumps', 'JustCause2.exe.812.dmp');
+  const oldDump = path.join(localAppData, 'CrashDumps', 'JustCause2.exe.713.dmp');
+  const report = path.join(localAppData, 'Microsoft', 'Windows', 'WER', 'ReportArchive',
+    'AppCrash_JustCause2.exe_example', 'Report.wer');
+  for (const file of [dump, oldDump, report, logs, path.join(path.dirname(dump), 'another_game.exe.55.dmp')]) {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, 'fixture');
+    await fs.utimes(file, file === oldDump ? stale : fresh, file === oldDump ? stale : fresh);
+  }
+  await fs.writeFile(vortexLog, [
+    `${stale.toISOString()} [WARN] [RENDERER] child process exited with code: c0000005 {}`,
+    `${fresh.toISOString()} [WARN] [RENDERER] child process exited with code: 8000dead {}`,
+  ].join('\n'));
+
+  const result = await inspectLaunch({ root, vortexLog, start, stop, localAppData });
+  assert.deepEqual(result.logs, [logs]);
+  assert.deepEqual(result.dumps, [dump]);
+  assert.deepEqual(result.reports, [report]);
+  assert.equal(result.code, '8000dead');
+});
+
+test('launch diagnostics distinguish a quick close from an uneventful session', async t => {
+  const root = await fixture(t);
+  const start = Date.now() - 1000;
+  const early = await inspectLaunch({ root, start, stop: start + 500 });
+  assert.equal(early.code, undefined);
+  assert.deepEqual(early.dumps, []);
+  assert.equal(await inspectLaunch({ root, start, stop: start + 60_000 }), undefined);
+});
 
 test('current FOMODs keep their native wizard and preselect controls from deployed composition', async t => {
   const root = await fixture(t);

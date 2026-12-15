@@ -8,6 +8,7 @@ const { ensureCategories } = require('./categories');
 const { previewAttributes } = require('./previews');
 const { preselectControls } = require('./controls-install');
 const { dependencyReducer, deployedFiles, update: updateFomodFiles } = require('./fomod-dependencies');
+const { watchLaunches } = require('./launch-diagnostics');
 const packages = require('./packages.json');
 
 const id = 'justcause2';
@@ -174,6 +175,7 @@ function main(context) {
   context.registerAction('mod-icons', 95, 'settings', { pinned: false }, 'Check Setup', inspect, active);
   context.once(() => {
     managed = setupMods(api, { selectors, actions, util });
+    watchLaunches(api, () => active() ? location() : undefined, () => util.getVortexPath('userData'), util.opn, log);
     let deploymentGeneration = 0;
     let pendingDependencies;
     function clearDependencies() {
