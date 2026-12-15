@@ -6,6 +6,7 @@ const { restoreLegacy } = require('./patch');
 const { setupMods, descriptions } = require('./setup');
 const { ensureCategories } = require('./categories');
 const { previewAttributes } = require('./previews');
+const { preselectControls } = require('./controls-install');
 const packages = require('./packages.json');
 
 const id = 'justcause2';
@@ -171,6 +172,12 @@ function main(context) {
   context.registerAction('mod-icons', 95, 'settings', { pinned: false }, 'Check Setup', inspect, active);
   context.once(() => {
     managed = setupMods(api, { selectors, actions, util });
+    api.onAsync('will-install-mod', async (gameId, archiveId, modId, info) => {
+      if (gameId !== id || (info?.profileId && info.profileId !== selectors.activeProfile(api.getState())?.id)) return;
+      const state = api.getState();
+      const archive = state.persistent.downloads?.files?.[archiveId]?.localPath ?? modId;
+      await preselectControls(state, location(), archive, info);
+    });
     const addCategories = gameId => {
       if (gameId === id) queueMicrotask(() => ensureCategories(api, actions));
     };

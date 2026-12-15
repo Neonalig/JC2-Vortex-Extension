@@ -4,7 +4,7 @@ try {
     $version = (Get-Content info.json -Raw | ConvertFrom-Json).version
     $stage = New-Item -ItemType Directory -Force "build/$([guid]::NewGuid())"
     New-Item -ItemType Directory -Force releases | Out-Null
-    Copy-Item index.js,installer.js,patch.js,pe.js,scan.js,setup.js,previews.js,categories.js,info.json,packages.json,gameart.jpg,LICENSE -Destination $stage
+    Copy-Item index.js,installer.js,patch.js,pe.js,scan.js,setup.js,previews.js,controls-install.js,categories.js,info.json,packages.json,gameart.jpg,LICENSE -Destination $stage
     $cover = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PSScriptRoot/gameart.jpg"))
     $icon = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PSScriptRoot/icon.jpg"))
     # The sidebar switches between the local logo, the CDN and a cached file URL.

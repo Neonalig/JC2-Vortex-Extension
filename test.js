@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs').promises;
 const { plan, install, marker } = require('./installer');
 const { scan } = require('./scan');
+const { preselectControls } = require('./controls-install');
 const patch = require('./patch');
 const { headers, enable } = require('./pe');
 
@@ -14,6 +15,52 @@ async function fixture(t) {
   await fs.writeFile(path.join(dir, 'JustCause2.exe'), 'unknown');
   return dir;
 }
+
+test('current FOMODs keep their native wizard and preselect controls from deployed composition', async t => {
+  const root = await fixture(t);
+  const state = { app: { appVersion: '2.12.0' } };
+  const files = [
+    ['JC2-Wingsuit-1.0.1-preview.zip', 'Wingsuit'],
+    ['JC2IndependentTether-2.0.14-preview-17.zip', 'Tether Controls'],
+  ];
+  async function expectChoice(name) {
+    for (const [archive, step] of files) {
+      const info = {};
+      await preselectControls(state, root, archive, info);
+      assert.deepEqual(info.choices, { type: 'fomod', options: [{
+        name: step,
+        groups: [{ name: 'Controls Integration', choices: [{
+          name, idx: name === 'Standalone' ? 1 : 0,
+        }] }],
+      }] });
+    }
+  }
+
+  await expectChoice('Standalone');
+  await fs.mkdir(path.join(root, 'plugins'));
+  await fs.writeFile(path.join(root, 'plugins', 'JC2AssetComposition.asi'), '');
+  await expectChoice('Standalone');
+  await fs.mkdir(path.join(root, 'JC2AssetComposition'));
+  await fs.writeFile(path.join(root, 'JC2AssetComposition', 'compose.enabled'), '');
+  await expectChoice('Asset Composition (recommended)');
+  await fs.rename(path.join(root, 'plugins', 'JC2AssetComposition.asi'), path.join(root, 'JC2AssetComposition.asi'));
+  await expectChoice('Asset Composition (recommended)');
+  await fs.unlink(path.join(root, 'JC2AssetComposition.asi'));
+  await expectChoice('Standalone');
+
+  const unchanged = { choices: { type: 'fomod', options: [] } };
+  await preselectControls(state, root, files[0][0], unchanged);
+  assert.deepEqual(unchanged.choices, { type: 'fomod', options: [] });
+  for (const archive of ['JC2-Wingsuit-1.0.0-preview.zip', 'JC2IndependentTether-2.0.13-preview.zip',
+    'JC2FallingControl-1.0.0-preview.zip']) {
+    const info = {};
+    await preselectControls(state, root, archive, info);
+    assert.equal(info.choices, undefined);
+  }
+  const oldVortex = {};
+  await preselectControls({ app: { appVersion: '2.11.0' } }, root, files[0][0], oldVortex);
+  assert.equal(oldVortex.choices, undefined);
+});
 
 test('wrapped and loose assets have identical conflict paths', () => {
   for (const name of ['Car.EEZ', 'ZIP/Just Cause 2/DropZone/blue/CAR.eez', 'skins\\car.eez']) {
@@ -274,6 +321,13 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   assert.ok(game.queryArgs.registry.some(r => r.id.endsWith('GOG.com\\Games\\1833855510:path')));
   assert.deepEqual(game.requiredFiles, ['JustCause2.exe', 'archives_win32/pc0.tab']);
   assert.equal(game.queryModPath(), '.');
+  state.app = { appVersion: '2.12.0' };
+  const installInfo = {};
+  await hooks['will-install-mod'](game.id, undefined, 'JC2-Wingsuit-1.0.1-preview', installInfo);
+  assert.equal(installInfo.choices.options[0].groups[0].choices[0].name, 'Standalone');
+  const otherGame = {};
+  await hooks['will-install-mod']('other', undefined, 'JC2-Wingsuit-1.0.1-preview', otherGame);
+  assert.equal(otherGame.choices, undefined);
   await Promise.resolve();
   const categories = state.persistent.categories.justcause2;
   for (const name of ['Vehicles', 'Weapons', 'Models and Textures', 'Gameplay', 'Weather and Lighting']) {

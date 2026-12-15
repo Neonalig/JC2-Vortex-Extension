@@ -3,6 +3,14 @@ const path = require('path');
 const assert = require('assert/strict');
 
 const { metadata } = require('../previews');
+const { controlsGroup, compositionChoice, standaloneChoice } = require('../controls-install');
+
+function controls(composition, standalone) {
+  return [controlsGroup, [
+    [compositionChoice, composition, {}, false, true],
+    [standaloneChoice, standalone, {}, false, false],
+  ], 'Asset Composition is installed separately.'];
+}
 
 function toggle(name, key, on, off, vanilla = false, recommended = true) {
   const choice = enabled => [
@@ -32,6 +40,8 @@ const mods = {
       toggle('Initial Tug', 'InitialTug',
         'Give props and vehicles a quick tug as the second anchor attaches.',
         'Attach the second anchor without the initial jolt. You can still retract the tether manually.', true),
+      controls('Add Release Tether and Retract Tether to Key Mapping.',
+        'Use V to release and B to retract when those keys are free.'),
     ],
     Diagnostics: [logging('tether events and retraction details')],
   },
@@ -60,10 +70,8 @@ const mods = {
         ['Standard', 'Dive to build speed and flare to climb. The booster stays off.', { 'WingsuitBooster.Enabled': '0' }],
         ['Powered', 'Hold Deploy Wingsuit to launch. Boost in flight with limited thrust that recharges.', { 'WingsuitBooster.Enabled': '1' }],
       ], 'Press Deploy Wingsuit (E by default) in the air to glide.'],
-      ['Wingsuit Controls', [
-        ['Asset Composition', 'Add the Wingsuit Controls page, saved bindings and the deploy HUD prompt.', {}, false, true],
-        ['Standalone', 'Use the default keyboard and mouse controls.', {}, false, false],
-      ], 'Asset Composition is installed separately.'],
+      controls('Add the Wingsuit Controls page, saved bindings and the deploy HUD prompt.',
+        'Use the default keyboard and mouse controls.'),
     ],
     Diagnostics: [logging('flight and grapple diagnostics')],
   },
