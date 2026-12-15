@@ -1,0 +1,10 @@
+{
+  "loader": {
+    "name": "Ultimate-ASI-Loader-Win32-9.7.4.zip",
+    "sha256": "952cebfc30d525afc2bdbaca954329d405ded3aa688a83027354dae14dfd5c5f"
+  },
+  "framework": {
+    "name": "JC2-Asset-Composition-0.3.0.zip",
+    "sha256": "42317cbcf58e41e05304d4e3be8a12eed3b240b4e33190150d30ff80777bfce9"
+  }
+}

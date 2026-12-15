@@ -1,0 +1,47 @@
+# Just Cause 2 Support for Vortex
+
+Steam Win32, app 8190. Preview for Vortex 2.11.
+
+## Install
+
+1. Close JC2. Back up manual mods outside the game folder.
+2. Drop the support ZIP on Extensions in Vortex. Restart Vortex.
+3. Open Games, find Just Cause 2 and select Manage. If detection fails, select the folder containing JustCause2.exe.
+4. Open Mods and select Check Setup. Enable and deploy any dependencies installed from the dialog.
+
+## Setup
+
+- Install Loader adds Win32 Ultimate ASI Loader 9.7.4 as a Vortex mod. Existing dinput8.dll files block the shortcut. Check other loaders manually before adding a second one.
+- Install Framework adds JC2 Asset Composition 0.3.0 as a separate mod. Requires a Win32 ASI loader supporting InitializeASI and the x86 Visual C++ runtime. The framework supplies compose.enabled. Check Setup recommends the framework when active manifests exist.
+- Apply Patch enables 4 GB addressing on the verified Steam build 251893. The result matches the NTCore-patched executable byte for byte. No NTCore executable is bundled.
+- Restore Original uses JustCause2.exe.jc2-original. The patch affects every profile and survives Purge Mods. Existing patches without this verified backup have no restore button. Steam updates or file verification may revert the patch.
+- Open Dropzone opens the live folder. The scan leaves manual files and generated caches in place.
+
+## Overrides
+
+Install mod ZIPs on Mods. Use Vortex conflict rules or individual file overrides to pick winners. Deploy after changing rules. JC2 resolves loose files by case-insensitive basename. A nested Dropzone/Textures/Sky.dds and a loose sky.dds both deploy to dropzone/sky.dds.
+
+- Common loose assets, ASI plugins, INIs, known loader DLLs, JC2 DLLs, sound/fmod banks and matching x_ ARC/TAB pairs are supported. Stock archive replacements are blocked. Unsupported files are skipped. Check unusual packages before deploying.
+- Choose Variant selects a source for duplicate destinations. The same folder wins for matching option sets. Unique files from all folders still install. Repackage complex optional components separately.
+- Keep each x_ pair together. Check Setup reports shared archive entries. Disable one conflicting pair or use a compatibility patch. Vortex cannot merge packed entries.
+- Move duplicate manual assets outside dropzone with JC2 closed. Reinstall the originals through Vortex for profile support. Purge Mods only removes managed files.
+- The framework handles Controls, keymaps and supported frontend textures at launch. Loose frontend.blz and keymap_keyboard.bin files take priority. Check JC2AssetComposition.log for rejected edits. Generated files stay outside Vortex management.
+- Only install trusted plugins. ASI and DLL files run inside the game.
+
+## Preview checks
+
+1. Run Check Setup before deploying. Confirm the patch, loader and framework status.
+2. Install two mods replacing the same texture from different folders. Choose a winner, deploy and check the texture in JC2.
+3. Exit JC2, switch the winner and redeploy. Confirm the texture changes.
+4. Deploy a manifest mod with both dependencies. Start JC2 and check Controls and JC2AssetComposition.log.
+5. Exit JC2 and purge. Confirm managed files disappear and manual files remain. Redeploy before playing again.
+
+For setup failures, include the JC2 setup check entries from vortex.log and the mod archive layout.
+
+## Build
+
+Run build.ps1 with PowerShell 7. Supply -FrameworkZip for a different location of the exact 0.3.0 release. The build downloads the pinned Win32 loader if needed, verifies both ZIPs against packages.json and writes releases/. The framework and loader are optional installs.
+
+Run node --test test.js with Node 22. Set JC2_STOCK to a clean supported executable for the patch round trip. Set JC2_PACKAGE to an extracted extension directory for the bundled installation tests.
+
+[Extension guide](https://github.com/Nexus-Mods/Vortex/wiki/MODDINGWIKI-Developers-General-Creating-a-game-extension) | [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v9.7.4) | [Loader license](vendor/LICENSE.txt) | [NTCore 4GB Patch](https://ntcore.com/4gb-patch/)
