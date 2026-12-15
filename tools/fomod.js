@@ -24,9 +24,9 @@ const mods = {
   'Grapple Aim Assist': {
     Grapple: [
       ['Snap Margin', [
-        ['1.5 Degrees', 'Use the standard margin when the crosshair moves past a fixed target.', { SnapDegrees: '1.5' }],
-        ['0.75 Degrees', 'Release the target sooner as you move the crosshair away.', { SnapDegrees: '0.75' }],
-        ['3 Degrees', 'Keep the target longer as you move the crosshair away.', { SnapDegrees: '3.0' }],
+        ['JC3 Style', 'Scale the margin with the camera FOV and use a wider margin while moving quickly.', { SnapMode: 'JC3' }],
+        ['Fixed 1.5 Degrees', 'Use a narrow, constant margin when the crosshair moves past a fixed target.', { SnapMode: 'Fixed', SnapDegrees: '1.5' }],
+        ['Fixed 3 Degrees', 'Use a wider, constant margin when the crosshair moves past a fixed target.', { SnapMode: 'Fixed', SnapDegrees: '3.0' }],
       ], 'Sets how far the crosshair can move from the previous grapple target.'],
     ],
   },
