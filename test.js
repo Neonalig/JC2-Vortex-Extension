@@ -285,6 +285,19 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     assert.deepEqual(await extract({ download: { ...download, game: ['other'] } }), {});
     assert.deepEqual(await extract({ download: { ...download, modInfo: { nexus: { ids: {} } } } }), {});
   }
+  for (const [id, version, name] of [
+    ['JC2-Wingsuit', '1.0.0', 'Wingsuit'],
+    ['JC2-Parachute-Improvements', '3.0.0', 'Parachute Improvements'],
+  ]) {
+    for (const variant of ['FOMOD', 'manual']) {
+      const localPath = id + '-' + version + '-' + variant + '-preview.zip';
+      const attrs = await extract({ download: { game: [game.id], localPath } });
+      assert.equal(attrs.customFileName, name);
+      assert.equal(attrs.version, version);
+      assert.equal(categories[attrs.category].name, 'Movement');
+      assert.equal(/Asset Composition/.test(attrs.description), id === 'JC2-Wingsuit');
+    }
+  }
   const framework = await extract({ download: { game: [game.id], localPath: 'JC2-Asset-Composition-0.3.1.zip' } });
   assert.equal(categories[framework.category].name, 'Frameworks');
   const enhanced = await extract({ download: { game: [game.id], localPath: 'JC2-Enhanced-Edition-Active-FOMOD.zip' } });

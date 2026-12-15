@@ -2,7 +2,8 @@ const { author } = require('./info.json');
 const { categoryId } = require('./categories');
 
 const mods = {
-  'JC2-Wingsuit': ['Wingsuit', 'Movement', 'Glide, dive and grapple in a wingsuit. Customize parachute momentum, rope swings and powered flight.'],
+  'JC2-Wingsuit': ['Wingsuit', 'Movement', 'Glide, dive and grapple in a wingsuit with an optional powered booster.'],
+  'JC2-Parachute-Improvements': ['Parachute Improvements', 'Movement', 'Keep momentum during grapple launches and opt into rope swings and balanced glide.'],
   JC2IndependentTether: ['Independent Tether', 'Grappling Hook', 'Connect two anchors, retract the tether or release it without losing your own grapple.'],
   JC2FallingControl: ['Falling Control', 'Movement', 'Set the speed at which Rico enters freefall and unlock full camera rotation during a fall.'],
   JC2BugFixes: ['JC2 Bug Fixes', 'Bug Fixes', 'Fix crashes caused by invalid decal geometry, missing tree effects and expired weapon references.'],
@@ -23,7 +24,7 @@ async function previewAttributes(input, state) {
   if (/^JC2-Enhanced-Edition-Active-FOMOD(?: \(\d+\))?\.zip$/i.test(download.localPath)) {
     return { category: categoryId(state, 'Overhauls') };
   }
-  const match = /^([\w-]+)-(\d+\.\d+\.\d+)(-FOMOD-preview[23]|-standalone-preview)?(?: \(\d+\))?\.zip$/i.exec(download.localPath);
+  const match = /^([\w-]+)-(\d+\.\d+\.\d+)(-FOMOD-preview[23]?|-standalone-preview|-manual-preview)?(?: \(\d+\))?\.zip$/i.exec(download.localPath);
   if (!match || !Object.hasOwn(mods, match[1])) return {};
   if (!match[3] && match[1] !== 'JC2-Asset-Composition') return {};
   const data = metadata(match[1], match[2]);

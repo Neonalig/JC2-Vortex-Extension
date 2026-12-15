@@ -44,22 +44,28 @@ const mods = {
         ['Threshold', 'Restore horizontal speed only if it drops below half the saved speed.', { Mode: 'Threshold' }],
       ], 'Controls speed when you open the parachute mid-reel.'],
       ['Parachute Grapple', [
-        ['Rope Swing', 'Swing around fixed anchors and trade speed for height after release.', { RopeGrapple: '1', BalancedGlide: '1' }],
         ['Stock Pull', 'Pull straight toward the anchor with the original glide controls.', { RopeGrapple: '0', BalancedGlide: '1' }, true],
+        ['Rope Swing', 'Swing around fixed anchors and trade speed for height after release.', { RopeGrapple: '1', BalancedGlide: '1' }],
         ['Rope Only', 'Swing around fixed anchors and keep the original glide steering after release.', { RopeGrapple: '1', BalancedGlide: '0' }],
       ], 'With the chute open, pull back during a swing to release near the crest or hold forward to reel in. Moving targets always use the stock pull.'],
       toggle('Native Reel In', 'NativeReelIn',
-        'Show the Reel In prompt and let Reel In close the chute. If the key is shared, Deploy Wingsuit takes priority in the air.',
-        'Hide the Reel In prompt and disable the command while parachuting. You can still hold forward during a rope swing.', true, false),
+        'Show the Reel In prompt and let Reel In close the chute.',
+        'Hide the Reel In prompt and disable the command while parachuting. You can still hold forward during a rope swing.', true),
     ],
+    Diagnostics: [logging('launch speeds and rope events')],
+  },
+  Wingsuit: {
     Wingsuit: [
       ['Flight Mode', [
-        ['Standard', 'Dive to build speed and flare to climb. The booster stays off.', { 'Wingsuit.Enabled': '1', 'WingsuitBooster.Enabled': '0' }],
-        ['Powered', 'Hold Deploy Wingsuit to launch. Boost in flight with limited thrust that recharges.', { 'Wingsuit.Enabled': '1', 'WingsuitBooster.Enabled': '1' }],
-        ['Disabled', 'Keep only the parachute changes and omit the Wingsuit controls page.', { 'Wingsuit.Enabled': '0', 'WingsuitBooster.Enabled': '0' }, true],
-      ], 'Press Deploy Wingsuit (E by default) in the air to glide. Install JC2 Asset Composition for the Wingsuit controls page.'],
+        ['Standard', 'Dive to build speed and flare to climb. The booster stays off.', { 'WingsuitBooster.Enabled': '0' }],
+        ['Powered', 'Hold Deploy Wingsuit to launch. Boost in flight with limited thrust that recharges.', { 'WingsuitBooster.Enabled': '1' }],
+      ], 'Press Deploy Wingsuit (E by default) in the air to glide.'],
+      ['Wingsuit Controls', [
+        ['Asset Composition', 'Add the Wingsuit Controls page, saved bindings and the deploy HUD prompt.', {}, false, true],
+        ['Standalone', 'Use the default keyboard and mouse controls.', {}, false, false],
+      ], 'Asset Composition is installed separately.'],
     ],
-    Diagnostics: [logging('launch speeds, rope events and flight diagnostics')],
+    Diagnostics: [logging('flight and grapple diagnostics')],
   },
   'Falling Control': {
     Freefall: [
@@ -117,7 +123,7 @@ function escapeXml(value) {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
 
-function writePackage(dir, name, body, info) {
+function writePackage(dir, name, body, info, cover) {
   const folder = path.join(dir, 'fomod');
   fs.mkdirSync(folder, { recursive: true });
   const details = info ? [
@@ -130,7 +136,8 @@ function writePackage(dir, name, body, info) {
     ['<fomod>', '<Name>' + escapeXml(name) + '</Name>', ...details, '</fomod>'].join('\n'));
   fs.writeFileSync(path.join(folder, 'ModuleConfig.xml'),
     '<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig5.0.xsd">\n' +
-    '<moduleName>' + escapeXml(name) + '</moduleName>\n' + body + '\n</config>');
+    '<moduleName>' + escapeXml(name) + '</moduleName>\n' +
+    (cover ? '<moduleImage path="' + cover + '" showImage="true" showFade="false"/>\n' : '') + body + '\n</config>');
 }
 
 const file = (src, dest = src) => '<file source="' + src + '" destination="' + dest + '"/>';
@@ -142,14 +149,20 @@ function build(project, stage, output, id, version) {
   const asi = contents.find(f => f.endsWith('.asi'));
   const ini = asi.replace(/\.asi$/, '.ini');
   const manifest = contents.find(f => f.endsWith('.jc2mod.json'));
-  assert.equal(Boolean(manifest), ['Independent Tether', 'Parachute Momentum Fix'].includes(project));
+  assert.equal(Boolean(manifest), ['Independent Tether', 'Wingsuit'].includes(project));
+  const cover = ['Wingsuit', 'Parachute Momentum Fix'].includes(project) ? 'fomod\\cover.png' : '';
   const template = fs.readFileSync(path.join(stage, ini), 'utf8');
   fs.mkdirSync(path.join(output, 'Options'), { recursive: true });
-  for (const source of [asi, manifest].filter(Boolean)) {
+  if (cover) {
+    fs.mkdirSync(path.join(output, 'fomod'), { recursive: true });
+    fs.copyFileSync(path.join(project, 'artwork', 'cover.png'), path.join(output, cover));
+  }
+  const docs = cover ? contents.filter(f => /-(Install\.md|License\.txt)$/.test(f)) : [];
+  for (const source of [asi, manifest, ...docs].filter(Boolean)) {
     fs.mkdirSync(path.dirname(path.join(output, source)), { recursive: true });
     fs.copyFileSync(path.join(stage, source), path.join(output, source));
   }
-  let rows = [{ conditions: '', changes: {} }];
+  let rows = [{ conditions: '', changes: {}, installManifest: Boolean(manifest) }];
   let nextFlag = 0;
   function groupXml([name, options, intro]) {
     const i = nextFlag++;
@@ -158,12 +171,14 @@ function build(project, stage, output, id, version) {
       const suffix = (j ? '' : ' (recommended)') + (vanilla ? ' (vanilla)' : '');
       const description = intro ? intro + '\n\n' + comparison : note;
       return '<plugin name="' + escapeXml(label + suffix) + '"><description>' + escapeXml(description) + '</description>' +
+        (cover ? '<image path="' + cover + '"/>' : '') +
         '<conditionFlags><flag name="choice' + i + '">option' + j + '</flag></conditionFlags>' +
         '<typeDescriptor><type name="' + (j ? 'Optional' : 'Recommended') + '"/></typeDescriptor></plugin>';
     });
-    rows = rows.flatMap(row => options.map(([, , changes], j) => ({
+    rows = rows.flatMap(row => options.map(([, , changes, , installManifest], j) => ({
       conditions: row.conditions + '<flagDependency flag="choice' + i + '" value="option' + j + '"/>',
       changes: { ...row.changes, ...changes },
+      installManifest: installManifest ?? row.installManifest,
     })));
     return '<group name="' + escapeXml(name) + '" type="SelectExactlyOne"><plugins order="Explicit">' +
       plugins.join('\n') + '</plugins></group>';
@@ -171,19 +186,19 @@ function build(project, stage, output, id, version) {
   const steps = Object.entries(mods[project]).map(([page, groups]) =>
     '<installStep name="' + escapeXml(page) + '"><optionalFileGroups order="Explicit">' +
     groups.map(groupXml).join('\n') + '</optionalFileGroups></installStep>');
-  const patterns = rows.map(({ conditions, changes }, i) => {
+  const patterns = rows.map(({ conditions, changes, installManifest }, i) => {
     const source = 'Options\\' + i + '.ini';
     const settings = configure(template, changes);
     if (!i) assert.equal(settings, template, 'Recommended settings must match source defaults');
     fs.writeFileSync(path.join(output, source), settings);
-    const controls = manifest && changes['Wingsuit.Enabled'] !== '0' ? file(manifest) : '';
+    const controls = installManifest ? file(manifest) : '';
     return '<pattern><dependencies operator="And">' + conditions + '</dependencies><files>' +
       file(source, ini) + controls + '</files></pattern>';
   });
   writePackage(output, title,
     '<requiredInstallFiles>' + file(asi) + '</requiredInstallFiles>\n' +
     '<installSteps order="Explicit">' + steps.join('\n') + '</installSteps>\n' +
-    '<conditionalFileInstalls><patterns>' + patterns.join('\n') + '</patterns></conditionalFileInstalls>', info);
+    '<conditionalFileInstalls><patterns>' + patterns.join('\n') + '</patterns></conditionalFileInstalls>', info, cover);
   console.log(title + ': ' + rows.length + ' combinations');
 }
 

@@ -1,0 +1,30 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test test.js
+      - name: Package the extension
+        shell: pwsh
+        run: |
+          $version = (Get-Content info.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME.Substring(1).Split('-')[0] -ne $version) { throw "Tag and extension version differ." }
+          ./build.ps1
+      - uses: softprops/action-gh-release@v2
+        with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          files: releases/Just-Cause-2-Support-*.zip

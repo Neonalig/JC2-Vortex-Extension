@@ -20,6 +20,13 @@ try {
     foreach ($file in $xml.SelectNodes('//file')) {
         if (!$zip.GetEntry($file.source.Replace('\','/'))) { throw "Missing $($file.source)" }
     }
+    $cover = $xml.config.moduleImage.path
+    if ($cover) {
+        if (!$zip.GetEntry($cover.Replace('\','/'))) { throw "Missing cover $cover" }
+        foreach ($option in $xml.SelectNodes('//plugin')) {
+            if ($option.image.path -ne $cover) { throw "Missing cover for $($option.name)" }
+        }
+    }
 
     $groups = $xml.SelectNodes('//group')
     $choices = @{}
