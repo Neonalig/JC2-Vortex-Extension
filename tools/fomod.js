@@ -21,6 +21,15 @@ function toggle(name, key, on, off, vanilla = false, recommended = true) {
 }
 
 const mods = {
+  'Grapple Aim Assist': {
+    Grapple: [
+      ['Snap Margin', [
+        ['1.5 Degrees', 'Use the standard margin when the crosshair moves past a fixed target.', { SnapDegrees: '1.5' }],
+        ['0.75 Degrees', 'Release the target sooner as you move the crosshair away.', { SnapDegrees: '0.75' }],
+        ['3 Degrees', 'Keep the target longer as you move the crosshair away.', { SnapDegrees: '3.0' }],
+      ], 'Sets how far the crosshair can move from the previous grapple target.'],
+    ],
+  },
   'Independent Tether': {
     'Tether Controls': [
       toggle('Retract Tether', 'Retraction',

@@ -390,6 +390,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   for (const [id, [title, category]] of Object.entries({
     'JC2-Wingsuit': ['Wingsuit', 'Movement'], JC2BugFixes: ['JC2 Bug Fixes', 'Bug Fixes'],
     JC2FallingControl: ['Falling Control', 'Movement'], JC2IndependentTether: ['Independent Tether', 'Grappling Hook'],
+    JC2GrappleAimAssist: ['Grapple Aim Assist', 'Grappling Hook'],
   })) {
     const download = { game: [game.id], localPath: id + '-2.1.2-FOMOD-preview3.zip' };
     const attrs = await extract({ download });
