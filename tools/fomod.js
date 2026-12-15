@@ -117,6 +117,9 @@ const mods = {
       toggle('Expired References', 'ExpiredWeaponReferences',
         'Skip updates for weapons the game has already released and let the game clean up the reference.',
         'Keep the original update routine. An expired reference can still cause a crash.'),
+      toggle('Steady Reel Camera', 'SteadyReelCamera',
+        'Keep the camera horizon steady as the grapple reels Rico in.',
+        'Use the stock grapple reel camera.'),
     ],
   },
 };
@@ -172,6 +175,7 @@ function typeDescriptor(first, dependencies) {
 function build(project, stage, output, id, version) {
   const info = metadata(id, version);
   const title = info.name;
+  const preview = version.endsWith('-preview');
   const contents = fs.readdirSync(stage, { recursive: true });
   const asi = contents.find(f => f.endsWith('.asi'));
   const ini = asi.replace(/\.asi$/, '.ini');
@@ -181,7 +185,7 @@ function build(project, stage, output, id, version) {
   assert(fs.existsSync(coverPath), 'Missing FOMOD cover: ' + coverPath);
   const cover = 'fomod\\cover.png';
   const template = configure(fs.readFileSync(path.join(stage, ini), 'utf8'), {
-    Logging: version.endsWith('-preview') ? '1' : '0',
+    Logging: preview ? '1' : '0',
   });
   fs.cpSync(stage, output, { recursive: true });
   fs.writeFileSync(path.join(output, ini), template);
@@ -211,7 +215,15 @@ function build(project, stage, output, id, version) {
     return '<group name="' + escapeXml(name) + '" type="SelectExactlyOne"><plugins order="Explicit">' +
       plugins.join('\n') + '</plugins></group>';
   }
-  const steps = Object.entries(mods[project]).map(([page, groups]) =>
+  const pages = { ...mods[project] };
+  if (project === 'Grapple Aim Assist') {
+    pages.Logging = [
+      toggle('Write Log', 'Logging',
+        'Write aim and crash diagnostics to JC2GrappleAimAssist.log.',
+        'Disable diagnostic logging.', false, preview),
+    ];
+  }
+  const steps = Object.entries(pages).map(([page, groups]) =>
     '<installStep name="' + escapeXml(page) + '"><optionalFileGroups order="Explicit">' +
     groups.map(groupXml).join('\n') + '</optionalFileGroups></installStep>');
   const patterns = rows.map(({ conditions, changes, installManifest }, i) => {

@@ -7,7 +7,7 @@ const mods = {
   JC2IndependentTether: ['Independent Tether', 'Grappling Hook', 'Connect two anchors, retract the tether or release it without losing your own grapple.'],
   JC2GrappleAimAssist: ['Grapple Aim Assist', 'Grappling Hook', 'Keep the grapple on a target as the crosshair moves past its edge.'],
   JC2FallingControl: ['Falling Control', 'Movement', 'Set the speed at which Rico enters freefall and unlock full camera rotation during a fall.'],
-  JC2BugFixes: ['JC2 Bug Fixes', 'Bug Fixes', 'Fix crashes caused by invalid decal geometry, missing tree effects and expired weapon references.'],
+  JC2BugFixes: ['JC2 Bug Fixes', 'Bug Fixes', 'Fix decal, tree and weapon crashes, and steady the grapple reel camera.'],
   'JC2-Asset-Composition': ['JC2 Asset Composition', 'Frameworks', 'Merge controls and keyboard bindings from multiple mods at launch.'],
 };
 
