@@ -24,16 +24,11 @@ try {
         if ($repo -eq 'Wingsuit') { $name = 'JC2-Wingsuit' }
         New-Item -ItemType Directory -Force "$repo/releases" | Out-Null
         node "$PSScriptRoot/tools/fomod.js" $repo "$run/stage" "$run/package" $name $version
-        $splitFlight = $repo -in 'Parachute Momentum Fix','Wingsuit'
-        if ($splitFlight -or $repo -eq 'Independent Tether') {
-            Compress-Archive "$run/stage/*" -DestinationPath "$repo/releases/$name-$version-manual-preview.zip" -Force
-        } elseif ($name -eq 'JC2BugFixes') {
-            Compress-Archive "$run/stage/*" -DestinationPath "$repo/releases/$name-$version-standalone-preview.zip" -Force
-        }
-        $suffix = if ($splitFlight) { 'FOMOD-preview' } else { 'FOMOD-preview3' }
-        $zip = "$repo/releases/$name-$version-$suffix.zip"
+        $zip = "$run/$name-$version-preview.zip"
         Compress-Archive "$run/package/*" -DestinationPath $zip -Force
-        & "$PSScriptRoot/tools/test-fomod.ps1" -Archive $zip -Schema $schemaPath
+        & "$PSScriptRoot/tools/test-fomod.ps1" -Archive $zip -Schema $schemaPath -Unified
+        Move-Item -LiteralPath $zip -Destination "$repo/releases" -Force
+        Write-Output "$repo/releases/$(Split-Path -Leaf $zip)"
     }
 } finally {
     Pop-Location

@@ -24,7 +24,7 @@ async function previewAttributes(input, state) {
   if (/^JC2-Enhanced-Edition-Active-FOMOD(?: \(\d+\))?\.zip$/i.test(download.localPath)) {
     return { category: categoryId(state, 'Overhauls') };
   }
-  const match = /^([\w-]+)-(\d+\.\d+\.\d+)(-FOMOD-preview[23]?|-standalone-preview|-manual-preview)?(?: \(\d+\))?\.zip$/i.exec(download.localPath);
+  const match = /^([\w-]+)-(\d+\.\d+\.\d+)(-FOMOD-preview[23]?|-standalone-preview|-manual-preview|-preview)?(?: \(\d+\))?\.zip$/i.exec(download.localPath);
   if (!match || !Object.hasOwn(mods, match[1])) return {};
   if (!match[3] && match[1] !== 'JC2-Asset-Composition') return {};
   const data = metadata(match[1], match[2]);

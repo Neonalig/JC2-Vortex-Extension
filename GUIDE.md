@@ -59,7 +59,9 @@ For setup failures, include the JC2 setup check entries from vortex.log and the 
 
 Vortex handles fomod/ModuleConfig.xml. Use paths relative to the game folder. Set loose destinations to dropzone/ followed by the lowercase filename. The JC2 archive router does not run after a FOMOD selection.
 
-Run build-fomods.ps1 with PowerShell 7.4, Node 22, CMake and MSVC Win32 to build the sibling INI mods. Use `-Project Wingsuit` to build just one. Each ZIP appears in the corresponding releases folder. The first choice in each group matches the source INI. Reinstall to change options. Manual edits to the deployed INI can be lost on reinstall.
+Each preview ZIP supports Vortex and manual installation. For a manual install, extract the game files beside JustCause2.exe. The root INI has the recommended settings. You can skip the fomod folder.
+
+Run build-fomods.ps1 with PowerShell 7.4, Node 22, CMake and MSVC Win32 to build the sibling INI mods. Use `-Project Wingsuit` to build just one. Each ZIP appears in the corresponding releases folder. Reinstall in Vortex to change options. Manual edits to the deployed INI can be lost on reinstall.
 
 Recommended choices match the standalone settings. Vanilla marks the original game behaviour for that option. Parachute Improvements defaults to Glide Carry, Stock Pull and native Reel In. Wingsuit defaults to Standard flight with the booster off.
 

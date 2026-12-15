@@ -150,17 +150,14 @@ function build(project, stage, output, id, version) {
   const ini = asi.replace(/\.asi$/, '.ini');
   const manifest = contents.find(f => f.endsWith('.jc2mod.json'));
   assert.equal(Boolean(manifest), ['Independent Tether', 'Wingsuit'].includes(project));
-  const cover = ['Wingsuit', 'Parachute Momentum Fix'].includes(project) ? 'fomod\\cover.png' : '';
+  const coverPath = path.join(project, 'artwork', 'cover.png');
+  const cover = fs.existsSync(coverPath) ? 'fomod\\cover.png' : '';
   const template = fs.readFileSync(path.join(stage, ini), 'utf8');
-  fs.mkdirSync(path.join(output, 'Options'), { recursive: true });
-  if (cover) {
-    fs.mkdirSync(path.join(output, 'fomod'), { recursive: true });
-    fs.copyFileSync(path.join(project, 'artwork', 'cover.png'), path.join(output, cover));
-  }
-  const docs = cover ? contents.filter(f => /-(Install\.md|License\.txt)$/.test(f)) : [];
-  for (const source of [asi, manifest, ...docs].filter(Boolean)) {
-    fs.mkdirSync(path.dirname(path.join(output, source)), { recursive: true });
-    fs.copyFileSync(path.join(stage, source), path.join(output, source));
+  fs.cpSync(stage, output, { recursive: true });
+  fs.mkdirSync(path.join(output, 'fomod', 'Options'), { recursive: true });
+  if (cover) fs.copyFileSync(coverPath, path.join(output, 'fomod', 'cover.png'));
+  if (contents.includes('INSTALL.md')) {
+    fs.renameSync(path.join(output, 'INSTALL.md'), path.join(output, asi.replace(/\.asi$/, '-Install.md')));
   }
   let rows = [{ conditions: '', changes: {}, installManifest: Boolean(manifest) }];
   let nextFlag = 0;
@@ -187,10 +184,10 @@ function build(project, stage, output, id, version) {
     '<installStep name="' + escapeXml(page) + '"><optionalFileGroups order="Explicit">' +
     groups.map(groupXml).join('\n') + '</optionalFileGroups></installStep>');
   const patterns = rows.map(({ conditions, changes, installManifest }, i) => {
-    const source = 'Options\\' + i + '.ini';
     const settings = configure(template, changes);
     if (!i) assert.equal(settings, template, 'Recommended settings must match source defaults');
-    fs.writeFileSync(path.join(output, source), settings);
+    const source = settings === template ? ini : 'fomod\\Options\\' + i + '.ini';
+    if (source !== ini) fs.writeFileSync(path.join(output, 'fomod', 'Options', i + '.ini'), settings);
     const controls = installManifest ? file(manifest) : '';
     return '<pattern><dependencies operator="And">' + conditions + '</dependencies><files>' +
       file(source, ini) + controls + '</files></pattern>';

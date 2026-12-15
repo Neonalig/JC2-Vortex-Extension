@@ -20,7 +20,7 @@ function target(parts) {
   const file = lower.pop();
   const ext = path.extname(file).slice(1);
   if (lower.some(p => ['__macosx', 'jc2assetcomposition-generated', 'generated-staging',
-    'backup', 'backups', 'original', 'vanilla', 'screenshots'].includes(p)) ||
+    'backup', 'backups', 'original', 'vanilla', 'screenshots', 'fomod'].includes(p)) ||
     file.startsWith('._') || /^separate_files\.(arc|tab)$/.test(file)) return;
 
   const ac = lower.lastIndexOf('jc2assetcomposition');

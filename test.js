@@ -30,6 +30,16 @@ test('mixed mods retain plugin and texture destinations, skip caches and backups
     'JC2AssetComposition\\mods\\jc2.test\\a.dds', 'JC2AssetComposition\\mods\\test.jc2mod.json', 'dropzone\\sky.dds']);
 });
 
+test('a unified archive exposes only the manual payload to the JC2 router', () => {
+  const groups = plan([
+    'JC2Wingsuit.asi', 'JC2Wingsuit.ini', 'JC2AssetComposition/mods/wingsuit.jc2mod.json',
+    'fomod/Options/1.ini', 'fomod/ModuleConfig.xml', 'fomod/info.xml', 'fomod/cover.png',
+  ]);
+  assert.deepEqual([...groups.keys()], [
+    'jc2wingsuit.asi', 'jc2wingsuit.ini', 'JC2AssetComposition\\mods\\wingsuit.jc2mod.json',
+  ]);
+});
+
 test('unsafe paths and stock archive overwrites stop installation', () => {
   for (const file of ['../a.dds', 'C:\\x.asi', '/a.dds', 'NUL.ini', 'dir./a.bin',
     'x:foo.bin', 'archives_win32/pc0.arc', 'DLC/pc_00.tab', 'x_half.tab']) {
@@ -289,8 +299,8 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     ['JC2-Wingsuit', '1.0.0', 'Wingsuit'],
     ['JC2-Parachute-Improvements', '3.0.0', 'Parachute Improvements'],
   ]) {
-    for (const variant of ['FOMOD', 'manual']) {
-      const localPath = id + '-' + version + '-' + variant + '-preview.zip';
+    for (const suffix of ['-preview', '-FOMOD-preview', '-manual-preview']) {
+      const localPath = id + '-' + version + suffix + '.zip';
       const attrs = await extract({ download: { game: [game.id], localPath } });
       assert.equal(attrs.customFileName, name);
       assert.equal(attrs.version, version);

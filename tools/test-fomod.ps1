@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$Archive,
-    [string]$Schema
+    [string]$Schema,
+    [switch]$Unified
 )
 $ErrorActionPreference = 'Stop'
 $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $Archive))
@@ -20,6 +21,21 @@ try {
     foreach ($file in $xml.SelectNodes('//file')) {
         if (!$zip.GetEntry($file.source.Replace('\','/'))) { throw "Missing $($file.source)" }
     }
+    if ($Unified) {
+        $plugins = @($zip.Entries | Where-Object FullName -Like '*.asi')
+        if ($plugins.Count -ne 1 -or $plugins[0].Name -ne $plugins[0].FullName) {
+            throw 'Expected one ASI at the root'
+        }
+        $manualIni = [IO.Path]::ChangeExtension($plugins[0].Name, '.ini')
+        if (!$zip.GetEntry($manualIni) -or $xml.SelectNodes('//requiredInstallFiles/file').Count -ne 1) {
+            throw "Expected a root $manualIni for manual installs and one required ASI in the FOMOD"
+        }
+        foreach ($entry in $zip.Entries | Where-Object FullName -Like '*.ini') {
+            if ($entry.FullName -ne $manualIni -and $entry.FullName -notlike 'fomod/Options/*.ini') {
+                throw "Unexpected INI location $($entry.FullName)"
+            }
+        }
+    }
     $cover = $xml.config.moduleImage.path
     if ($cover) {
         if (!$zip.GetEntry($cover.Replace('\','/'))) { throw "Missing cover $cover" }
@@ -30,6 +46,7 @@ try {
 
     $groups = $xml.SelectNodes('//group')
     $choices = @{}
+    $defaults = @{}
     $count = 1
     foreach ($group in $groups) {
         $options = $group.SelectNodes('plugins/plugin')
@@ -53,6 +70,7 @@ try {
         $key = $flags[0].GetAttribute('name')
         if ($choices.ContainsKey($key) -or $flags.Count -ne $options.Count) { throw "Invalid group $key" }
         $choices[$key] = @($flags | ForEach-Object { $_.InnerText })
+        $defaults[$key] = $group.SelectSingleNode('plugins/plugin[typeDescriptor/type/@name="Recommended"]/conditionFlags/flag').InnerText
     }
 
     $seen = @{}
@@ -71,6 +89,12 @@ try {
         $seen[$key] = $true
         $inis = @($pattern.SelectNodes('files/file') | Where-Object destination -Like '*.ini')
         if ($inis.Count -ne 1) { throw "Expected one INI for $key" }
+        if ($Unified) {
+            $isDefault = !($selected.Keys | Where-Object { $selected[$_] -ne $defaults[$_] })
+            if ($inis[0].destination -ne $manualIni -or ($isDefault -and $inis[0].source -ne $manualIni)) {
+                throw "Unexpected INI mapping for $key"
+            }
+        }
     }
     if ($seen.Count -ne $count) { throw "Expected $count combinations, got $($seen.Count)" }
     Write-Output "$Archive passed $count combinations."
