@@ -282,7 +282,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   await action();
   assert.equal(opened, packages.frameworkUrl);
   assert.equal(new URL(opened).hostname, 'www.nexusmods.com');
-  choice = 'Install Loader';
+  choice = 'Install ASI Loader';
   const zip = path.join(dir, record.localPath);
   await fs.writeFile(zip, 'invalid');
   await assert.rejects(action(), /verification failed/);
@@ -294,7 +294,9 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     const loaderFix = await checks['justcause2-loader']();
     const patchFix = await checks['justcause2-patch']();
     assert.match(patchFix.description.long, /2 GB to 4 GB/);
-    assert.match(loaderFix.description.long, /dropzone/i);
+    assert.equal(loaderFix.description.short, 'Ultimate ASI Loader missing');
+    assert.match(loaderFix.description.long, /run custom code/);
+    assert.doesNotMatch(loaderFix.description.long, /dropzone|Wingsuit|JC2 Bug Fixes/i);
     existing = true;
     await loaderFix.automaticFix();
     assert.equal(mods.loader.attributes.version, '9.7.4');

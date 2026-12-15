@@ -10,6 +10,7 @@ const id = 'justcause2';
 const exe = 'JustCause2.exe';
 const checkEvent = 'jc2-setup-check';
 const generatePatch = 'Generate Patch';
+const installLoader = 'Install ASI Loader';
 
 async function installMod(api, files) {
   let groups;
@@ -115,8 +116,8 @@ function main(context) {
   const checks = [
     ['patch', r => r.patch === 'Available', 'JC2 4 GB patch available',
       'On 64-bit Windows, the 4 GB patch raises JC2\'s memory limit from 2 GB to 4 GB. This can reduce out-of-memory crashes with high-resolution textures.'],
-    ['loader', r => r.loader === 'Missing', 'JC2 ASI plugins need a loader',
-      'Ultimate ASI Loader starts plugins like JC2 Bug Fixes and Wingsuit when the game launches. Mods that only use dropzone work without it.'],
+    ['loader', r => r.loader === 'Missing', 'Ultimate ASI Loader missing',
+      'Ultimate ASI Loader lets ASI plugins run custom code inside Just Cause 2. This allows mods to change gameplay mechanics and fix engine bugs.'],
   ];
   for (const [kind, needed, short, long] of checks) {
     context.registerTest('justcause2-' + kind, checkEvent, async () => {
@@ -135,7 +136,7 @@ function main(context) {
     if (!result) return;
     const { root } = result;
     const buttons = [{ label: 'Close' }, { label: 'Open Dropzone' }];
-    if (result.loader === 'Missing') buttons.push({ label: 'Install Loader' });
+    if (result.loader === 'Missing') buttons.push({ label: installLoader });
     if (!result.composer && result.needsFramework) buttons.push({ label: 'Find Framework' });
     if (result.patch === 'Available') buttons.push({ label: generatePatch });
     if (result.patch === 'Patched (restorable)') buttons.push({ label: 'Restore Original' });
@@ -145,7 +146,7 @@ function main(context) {
     if (!active() || root !== location()) return;
     if (action === 'Open Dropzone') return util.opn(path.join(root, 'dropzone'));
     if (action === 'Find Framework') return util.opn(packages.frameworkUrl);
-    if (action === 'Install Loader') return fix('loader', root);
+    if (action === installLoader) return fix('loader', root);
     if (action === generatePatch) return fix('patch', root);
     if (action === 'Restore Original') {
       const confirm = await api.showDialog('question', action, {
