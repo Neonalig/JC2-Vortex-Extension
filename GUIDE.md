@@ -57,7 +57,7 @@ For setup failures, include the JC2 setup check entries from vortex.log and the 
 
 ## Launch diagnostics
 
-When Vortex sees Just Cause 2 close shortly after launch or finds a new JC2 crash report, it offers **View Diagnostics**. The dialog points to updated mod logs, the Vortex log, and any available Windows report or dump. It also identifies the Steam wrapper exit code when Vortex records it.
+When Vortex sees a quick close, a fresh JC2 crash report or an exit recorded by Grapple Aim Assist, it offers **View Diagnostics**. The dialog points to updated mod logs, the Vortex log, and any available Windows report or dump. The Grapple Aim Assist preview log can include the exit stack even when Windows leaves no dump.
 
 Launch monitoring follows the JC2 process tracked by Vortex. A quick close can also be a normal exit. The extension reads existing reports and dumps without creating or sending them.
 

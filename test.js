@@ -57,6 +57,22 @@ test('launch diagnostics distinguish a quick close from an uneventful session', 
   assert.equal(await inspectLaunch({ root, start, stop: start + 60_000 }), undefined);
 });
 
+test('launch diagnostics report a native exit after a long session', async t => {
+  const root = await fixture(t);
+  const log = path.join(root, 'JC2GrappleAimAssist.log');
+  const start = Date.now() - 120_000;
+  const stop = start + 110_000;
+  const line = '[12345] Native exit 0x8000DEAD from JustCause2.exe+0x0001BF60, PID 16168, thread 44, stage outside grapple callback.';
+  await fs.writeFile(log, line + '\n');
+  await fs.utimes(log, new Date(stop), new Date(stop));
+  const result = await inspectLaunch({ root, start, stop });
+  assert.equal(result.code, '8000dead');
+  assert.equal(result.nativeExit, line);
+  assert.deepEqual(result.logs, [log]);
+  await fs.utimes(log, new Date(start - 1000), new Date(start - 1000));
+  assert.equal(await inspectLaunch({ root, start, stop }), undefined);
+});
+
 test('current FOMODs keep their native wizard and preselect controls from deployed composition', async t => {
   const root = await fixture(t);
   const state = { app: { appVersion: '2.12.0' } };

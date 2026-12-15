@@ -89,10 +89,12 @@ async function inspectLaunch({ root, vortexLog, start, stop, localAppData, progr
   ]);
   const dumps = [...localDumps, ...gameDumps.flat()];
   const reports = [...localReports, ...sharedReports];
-  const code = childExit(log, start, stop);
+  const grappleLog = logs.find(file => path.basename(file).toLowerCase() === 'jc2grappleaimassist.log');
+  const nativeExit = [...(await tail(grappleLog)).matchAll(/^\[\d+\] Native exit 0x([0-9a-f]{8}) from .+/gmi)].pop();
+  const code = nativeExit?.[1].toLowerCase() ?? childExit(log, start, stop);
   const early = stop - start <= shortLaunch;
-  if (!dumps.length && !reports.length && code !== fatalStartup && !early) return;
-  return { root, vortexLog, logs, dumps, reports, code };
+  if (!dumps.length && !reports.length && !nativeExit && code !== fatalStartup && !early) return;
+  return { root, vortexLog, logs, dumps, reports, code, nativeExit: nativeExit?.[0] };
 }
 
 function watchLaunches(api, getRoot, getUserData, open, log) {
@@ -114,7 +116,7 @@ function watchLaunches(api, getRoot, getUserData, open, log) {
           localAppData: process.env.LOCALAPPDATA, programData: process.env.ProgramData ?? process.env.PROGRAMDATA,
         });
         if (!result || getRoot() !== root) return;
-        const confirmed = result.dumps.length || result.reports.length || result.code === fatalStartup;
+        const confirmed = result.dumps.length || result.reports.length || result.nativeExit || result.code === fatalStartup;
         api.sendNotification({
           id: 'jc2-launch-diagnostics',
           type: 'warning',
@@ -129,10 +131,11 @@ function watchLaunches(api, getRoot, getUserData, open, log) {
   });
 }
 
-async function showDiagnostics(api, open, { root, vortexLog, logs, dumps, reports, code }) {
+async function showDiagnostics(api, open, { root, vortexLog, logs, dumps, reports, code, nativeExit }) {
   const text = [
     code === fatalStartup ? 'JC2 exited in its Steam wrapper (0x8000DEAD).' :
-      code ? 'Vortex recorded a child process exit during this run (0x' + code.toUpperCase() + ').' : null,
+      code && !nativeExit ? 'Vortex recorded a child process exit during this run (0x' + code.toUpperCase() + ').' : null,
+    nativeExit ? 'Grapple Aim Assist exit trace\n' + nativeExit : null,
     dumps.length ? 'Dumps\n' + dumps.join('\n') : 'No new JC2 dump was found.',
     reports.length ? 'Windows Error Reporting\n' + reports.join('\n') : null,
     logs.length ? 'Game logs updated during this run\n' + logs.join('\n') : null,
