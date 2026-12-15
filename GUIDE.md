@@ -67,7 +67,7 @@ Vortex handles fomod/ModuleConfig.xml. Use paths relative to the game folder. Se
 
 Each ZIP supports Vortex and manual installation. For a manual install, extract the game files beside JustCause2.exe. The root INI has the recommended settings. You can skip the fomod folder.
 
-Run `build-fomods.ps1` with PowerShell 7.4, Node 22, CMake and MSVC Win32 to build the sibling INI mods. Use `-Project Wingsuit` to build just one. Choose one configuration per run. `-Configuration Release` packages diagnostics off. `-Configuration Debug` packages diagnostics on and adds `-preview` to the ZIP name and FOMOD version. Each ZIP appears in the corresponding `releases` folder. Reinstall in Vortex to change options. Manual edits to the deployed INI can be lost on reinstall.
+Run `build-fomods.ps1` with PowerShell 7.4, Node 22, CMake and MSVC Win32 to build the sibling INI mods. Use `-Project Wingsuit` to build just one. Choose one configuration per run. `-Configuration Release` defaults Diagnostic Logging to Disabled. `-Configuration Debug` defaults it to Enabled and adds `-preview` to the ZIP name and FOMOD version. Every installer offers both logging choices. The root INI uses the build default for manual installations. Each ZIP appears in the corresponding `releases` folder. Reinstall in Vortex to change options. Manual edits to the deployed INI can be lost on reinstall.
 
 Recommended choices match the standalone settings. Vanilla marks the original game behaviour for that option. Parachute Improvements defaults to Glide Carry, Stock Pull and native Reel In. Wingsuit defaults to Standard flight with the booster off.
 

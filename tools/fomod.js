@@ -215,14 +215,14 @@ function build(project, stage, output, id, version) {
     return '<group name="' + escapeXml(name) + '" type="SelectExactlyOne"><plugins order="Explicit">' +
       plugins.join('\n') + '</plugins></group>';
   }
-  const pages = { ...mods[project] };
-  if (project === 'Grapple Aim Assist') {
-    pages.Logging = [
-      toggle('Write Log', 'Logging',
-        'Write aim and crash diagnostics to JC2GrappleAimAssist.log.',
+  const pages = {
+    ...mods[project],
+    Diagnostics: [
+      toggle('Diagnostic Logging', 'Logging',
+        'Record diagnostic messages in the mod log.',
         'Disable diagnostic logging.', false, preview),
-    ];
-  }
+    ],
+  };
   const steps = Object.entries(pages).map(([page, groups]) =>
     '<installStep name="' + escapeXml(page) + '"><optionalFileGroups order="Explicit">' +
     groups.map(groupXml).join('\n') + '</optionalFileGroups></installStep>');

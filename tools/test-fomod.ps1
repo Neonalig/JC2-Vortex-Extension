@@ -33,18 +33,19 @@ try {
         }
         $logging = if ($info.fomod.Version.EndsWith('-preview')) { '1' } else { '0' }
         $logFlags = @{}
-        $logGroup = $xml.SelectSingleNode('//group[@name="Write Log"]')
-        if ($logGroup) {
-            foreach ($option in $logGroup.SelectNodes('plugins/plugin')) {
-                $flag = $option.SelectSingleNode('conditionFlags/flag')
-                $logFlagName = $flag.GetAttribute('name')
-                $logFlags[$flag.InnerText] = if ($option.name.StartsWith('Enabled')) { '1' } else { '0' }
+        $logGroups = $xml.SelectNodes('//group[@name="Diagnostic Logging"]')
+        if ($logGroups.Count -ne 1) { throw 'Expected one Diagnostic Logging group' }
+        foreach ($option in $logGroups[0].SelectNodes('plugins/plugin')) {
+            $flag = $option.SelectSingleNode('conditionFlags/flag')
+            $logFlagName = $flag.GetAttribute('name')
+            $logFlags[$flag.InnerText] = switch -Regex ($option.name) {
+                '^Enabled(?: \(|$)' { '1' }
+                '^Disabled(?: \(|$)' { '0' }
+                default { throw "Unexpected logging choice $($option.name)" }
             }
-            if ($logFlags.Count -ne 2 -or '0' -notin $logFlags.Values -or '1' -notin $logFlags.Values) {
-                throw 'Expected logging on and off choices'
-            }
-        } elseif ($plugins[0].Name -eq 'JC2GrappleAimAssist.asi') {
-            throw 'Expected a logging choice for Grapple Aim Assist'
+        }
+        if ($logFlags.Count -ne 2 -or '0' -notin $logFlags.Values -or '1' -notin $logFlags.Values) {
+            throw 'Expected logging on and off choices'
         }
         $iniLogging = @{}
         foreach ($entry in $zip.Entries | Where-Object FullName -Like '*.ini') {
@@ -58,7 +59,7 @@ try {
                     throw "Expected one valid Logging setting in $($entry.FullName)"
                 }
                 $iniLogging[$entry.FullName] = $settings[0].Groups[1].Value
-                if ((!$logGroup -or $entry.FullName -eq $manualIni) -and $iniLogging[$entry.FullName] -ne $logging) {
+                if ($entry.FullName -eq $manualIni -and $iniLogging[$entry.FullName] -ne $logging) {
                     throw "Expected Logging=$logging in $($entry.FullName)"
                 }
             } finally {
@@ -143,7 +144,7 @@ try {
             if ($inis[0].destination -ne $manualIni -or ($isDefault -and $inis[0].source -ne $manualIni)) {
                 throw "Unexpected INI mapping for $key"
             }
-            if ($logGroup -and $iniLogging[$inis[0].source.Replace('\','/')] -ne $logFlags[$selected[$logFlagName]]) {
+            if ($iniLogging[$inis[0].source.Replace('\','/')] -ne $logFlags[$selected[$logFlagName]]) {
                 throw "Unexpected Logging selection for $key"
             }
         }
