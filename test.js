@@ -5,6 +5,7 @@ const fs = require('fs').promises;
 const { plan, install, marker } = require('./installer');
 const { scan } = require('./scan');
 const patch = require('./patch');
+const { headers, enable } = require('./pe');
 
 async function fixture(t) {
   await fs.mkdir('build', { recursive: true });
@@ -97,18 +98,75 @@ test('archive checks detect shared entries, incomplete pairs and bad offsets', a
   assert.throws(() => plan(['a/x_a.arc', 'b/x_a.tab']));
 });
 
+test('PE parser rejects truncated, non-Windows and non-x86 files', () => {
+  assert.equal(headers(Buffer.alloc(3)), undefined);
+  const data = Buffer.alloc(256);
+  assert.equal(headers(data), undefined);
+  data.writeUInt16LE(0x5a4d);
+  data.writeUInt32LE(240, 60);
+  assert.equal(headers(data), undefined);
+  data.writeUInt32LE(64, 60);
+  data.writeUInt32LE(0x4550, 64);
+  data.writeUInt16LE(0x8664, 68);
+  assert.throws(() => enable(data));
+});
+
 test('Steam executable round trip and backup protection', { skip: !process.env.JC2_STOCK }, async t => {
   const dir = await fixture(t);
   const exe = path.join(dir, 'JustCause2.exe');
   await fs.copyFile(process.env.JC2_STOCK, exe);
-  assert.equal(await patch.status(dir), 'Stock');
-  await patch.change(dir, false);
-  assert.equal(await patch.status(dir), 'Patched (restorable)');
-  await patch.change(dir, true);
-  assert.equal(await patch.status(dir), 'Stock');
+  const stock = await patch.inspect(dir);
+  assert.equal(stock.patch, 'Available');
+  await patch.change(dir, false, stock.digest);
+  const patched = await patch.inspect(dir);
+  assert.equal(patched.digest, 'c97a90372d62a2e099fff0ea9e852308cffc4f4b26bc62b252d9faefbebaf0e5');
+  assert.equal(patched.patch, 'Patched (restorable)');
+  await assert.rejects(patch.change(dir, false, patched.digest));
+  await patch.change(dir, true, patched.digest);
+  assert.deepEqual(await patch.inspect(dir), stock);
   await fs.writeFile(path.join(dir, patch.backupName), 'different');
-  await assert.rejects(patch.change(dir, false), /Invalid original/);
-  assert.equal(await patch.status(dir), 'Stock');
+  await assert.rejects(patch.change(dir, false, stock.digest), /Invalid original/);
+  assert.deepEqual(await patch.inspect(dir), stock);
+});
+
+test('patch follows relocated PE headers and only updates flags and checksum', { skip: !process.env.JC2_STOCK }, async () => {
+  const data = await fs.readFile(process.env.JC2_STOCK);
+  const pe = data.readUInt32LE(60);
+  const end = data.readUInt32LE(pe + 24 + 60);
+  data.copyWithin(pe - 4, pe, end);
+  data.writeUInt32LE(pe - 4, 60);
+  const info = headers(data);
+  assert.equal(info.flags, pe - 4 + 22);
+  const result = enable(data);
+  assert.ok(headers(result).enabled);
+  result.writeUInt16LE(data.readUInt16LE(info.flags), info.flags);
+  result.writeUInt32LE(data.readUInt32LE(info.checksum), info.checksum);
+  assert.ok(data.equals(result));
+  assert.equal(headers(data.subarray(0, end)), undefined);
+});
+
+test('different JC2 build requires the reviewed hash and a matching backup', { skip: !process.env.JC2_STOCK }, async t => {
+  const dir = await fixture(t);
+  const exe = path.join(dir, 'JustCause2.exe');
+  const data = await fs.readFile(process.env.JC2_STOCK);
+  const variant = Buffer.concat([data, Buffer.from([0xab])]);
+  await fs.writeFile(exe, variant);
+  const before = await patch.inspect(dir);
+  assert.equal(before.build, undefined);
+  assert.equal(before.patch, 'Available');
+  await assert.rejects(patch.change(dir, false, patch.hash(data)));
+  await patch.change(dir, false, before.digest);
+  const after = await patch.inspect(dir);
+  assert.equal(after.patch, 'Patched (restorable)');
+  const backup = path.join(dir, patch.backupName + '-' + after.digest);
+  await fs.rename(backup, exe + '.Backup');
+  assert.equal((await patch.inspect(dir)).patch, 'Patched (restorable)');
+  await fs.writeFile(exe + '.Backup', data);
+  assert.equal((await patch.inspect(dir)).patch, 'Already enabled');
+  await assert.rejects(patch.change(dir, true, after.digest));
+  await fs.writeFile(exe + '.Backup', variant);
+  await patch.change(dir, true, after.digest);
+  assert.ok(variant.equals(await fs.readFile(exe)));
 });
 
 test('Vortex registration, installer, deployment and optional dependency flow', async t => {
@@ -149,7 +207,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   const mock = {
     log() {}, selectors: { activeGameId: () => game.id, discoveryByGame: () => ({ path: dir }),
       downloadPathForGame: () => dir, profileById: (_, gameId) => ({ gameId }) },
-    util: { GameStoreHelper: { findByAppId: async app => ({ gamePath: app }) }, DataInvalid: Error,
+    util: { DataInvalid: Error,
       UserCanceled: class extends Error {}, opn: url => opened = url },
   };
   const Module = require('module');
@@ -162,7 +220,11 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     api, registerGame: g => game = g, registerAction: (...args) => action = args[5],
     registerInstaller: (...args) => installer = args, once: f => f(),
   });
-  assert.equal(await game.queryPath(), '8190');
+  assert.equal(game.queryArgs.steam[0].id, '8190');
+  assert.equal(game.queryArgs.gog[0].id, '1833855510');
+  assert.ok(game.queryArgs.registry.some(r => r.id.endsWith('Steam App 8190:InstallLocation')));
+  assert.ok(game.queryArgs.registry.some(r => r.id.endsWith('GOG.com\\Games\\1833855510:path')));
+  assert.deepEqual(game.requiredFiles, ['JustCause2.exe', 'archives_win32/pc0.tab']);
   assert.equal(game.queryModPath(), '.');
   assert.equal((await installer[2]([], 'other')).supported, false);
   assert.equal((await installer[2]([], 'justcause2')).supported, true);
@@ -201,9 +263,15 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   if (process.env.JC2_PACKAGE) {
     assert.equal((await fs.readdir(base)).some(n => /\.(zip|asi|dll|exe)$/i.test(n)), false);
     const styles = await fs.readFile(sheet, 'ascii');
-    for (const [key, image] of [['tile', 'gameart.jpg'], ['thumbnail', 'icon.jpg']]) {
-      const line = styles.split('\n').find(s => s.includes('/294/' + key + '.jpg'));
-      assert.ok(line.includes((await fs.readFile(image)).toString('base64')));
+    const rules = styles.split('}');
+    for (const [selector, image] of [
+      ['/294/tile.jpg', 'gameart.jpg'],
+      ['/294/thumbnail.jpg', 'icon.jpg'],
+      ['img[src$="/icon_cache/justcause2.jpg"]', 'icon.jpg'],
+      ['button[aria-label="Just Cause 2"] > img.object-cover', 'icon.jpg'],
+    ]) {
+      const rule = rules.find(s => s.includes(selector));
+      assert.ok(rule?.includes((await fs.readFile(image)).toString('base64')), selector);
     }
   }
 });

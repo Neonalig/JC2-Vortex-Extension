@@ -1,6 +1,8 @@
 # Just Cause 2 Support for Vortex
 
-Steam Win32, app 8190. Preview for Vortex 2.11.
+Steam and GOG Complete Edition. Preview for Vortex 2.11.
+
+Vortex checks Steam libraries, GOG installations and Windows registry entries. The original DVD uses Steam. Select the desired copy manually if both editions are installed. GOG detection uses the public install manifest. Gameplay testing and native plugin compatibility on GOG remain unverified.
 
 ## Install
 
@@ -13,9 +15,21 @@ Steam Win32, app 8190. Preview for Vortex 2.11.
 
 - Install Loader downloads Win32 Ultimate ASI Loader 9.7.4 from GitHub through Vortex. The extension checks the ZIP's SHA-256 before starting installation. Existing dinput8.dll files block the shortcut. Check other loaders manually before adding a second one.
 - Find Framework opens Nexus Mods when deployed manifests need JC2 Asset Composition. Install the framework separately. It requires a Win32 ASI loader supporting InitializeASI and the x86 Visual C++ runtime. The framework supplies compose.enabled.
-- Apply Patch enables 4 GB addressing on the verified Steam build 251893. The result matches the NTCore-patched executable byte for byte. No NTCore executable is bundled.
-- Restore Original uses JustCause2.exe.jc2-original. The patch affects every profile and survives Purge Mods. Existing patches without this verified backup have no restore button. Steam updates or file verification may revert the patch.
+- Apply Patch enables 4 GB addressing on 64-bit Windows. It changes the Win32 large-address flag and recalculates the full PE checksum. This invalidates any Windows signature. An unrecognized build may fail to launch. Check Setup shows the build and logs its SHA-256.
+- Restore Original requires a matching JustCause2.exe.jc2-original backup or JustCause2.exe.Backup. Additional builds use a hash suffix. Restoring is available only if patching the backup reproduces the current executable exactly. The patch affects every profile and survives Purge Mods. Store updates or file verification may revert it.
 - Open Dropzone opens the live folder. The scan leaves manual files and generated caches in place.
+
+## Executable identification
+
+| Exe | SHA-256 |
+| --- | --- |
+| Steam 1.0.0.2 build 251893, local original | 66893ec7e0dcce8e480a2db59b347f0605ef22253cd0438c747aa3788a160cda |
+| Same Steam copy with NTCore 4 GB patch | c97a90372d62a2e099fff0ea9e852308cffc4f4b26bc62b252d9faefbebaf0e5 |
+| GOG 1.0.0.2 v1 and v2, original | 69e0899113fe053cf2b6b4f0bb284e3d352fdf89aa9219fb8948e29794de7c4e |
+
+[Steam depot 8191](https://steamdb.info/depot/8191/) marks the executable as custom. Other copies can differ. [GOG builds](https://content-system.gog.com/products/1833855510/os/windows/builds?generation=2) 54788184799797594 and 59119235756068571 share the same executable hash in their file manifests.
+
+Unknown hashes require a structurally valid x86 PE32 application with JC2 resource strings and explicit confirmation. These checks do not authenticate the publisher. Already enabled executables are left alone. A compatible PE header does not guarantee that an ASI plugin supports the same game build.
 
 ## Overrides
 

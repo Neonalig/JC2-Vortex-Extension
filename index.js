@@ -71,11 +71,20 @@ function main(context) {
   };
   context.registerGame({
     id, name: 'Just Cause 2', mergeMods: true, logo: 'gameart.jpg',
-    queryPath: () => util.GameStoreHelper.findByAppId('8190', 'steam').then(game => game.gamePath),
+    queryArgs: {
+      steam: [{ id: '8190', prefer: 1 }],
+      gog: [{ id: '1833855510', prefer: 2 }],
+      registry: ['SOFTWARE', 'SOFTWARE\\WOW6432Node'].flatMap(base => [
+        { id: 'HKEY_LOCAL_MACHINE:' + base + '\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Steam App 8190:InstallLocation' },
+        { id: 'HKEY_LOCAL_MACHINE:' + base + '\\GOG.com\\Games\\1833855510:path' },
+        { id: 'HKEY_LOCAL_MACHINE:' + base + '\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\1833855510_is1:InstallLocation' },
+      ]),
+    },
     executable: () => exe, requiredFiles: [exe, 'archives_win32/pc0.tab'],
     queryModPath: () => '.',
     setup: discovery => fs.ensureDirWritableAsync(path.join(discovery.path, 'dropzone'), () => Promise.resolve()),
-    environment: { SteamAppId: '8190' }, details: { steamAppId: 8190 },
+    environment: { SteamAppId: '8190', GogAppId: '1833855510' },
+    details: { steamAppId: 8190, gogAppId: '1833855510' },
   });
   context.registerInstaller('jc2-mod', 25,
     async (files, gameId) => ({
@@ -89,7 +98,7 @@ function main(context) {
     if (!active() || !root) return;
     const result = await scan(root);
     if (!active() || root !== location()) return;
-    log('info', 'JC2 setup check', { report: result.report });
+    log('info', 'JC2 setup check', { report: result.report, sha256: result.digest });
     api.dismissNotification(notification);
     if (!interactive) {
       if (result.issues.length) api.sendNotification({
@@ -101,7 +110,7 @@ function main(context) {
     const buttons = [{ label: 'Close' }, { label: 'Open Dropzone' }];
     if (result.loader === 'Missing') buttons.push({ label: 'Install Loader' });
     if (!result.composer && result.needsFramework) buttons.push({ label: 'Find Framework' });
-    if (result.patch === 'Stock') buttons.push({ label: 'Apply Patch' });
+    if (result.patch === 'Available') buttons.push({ label: 'Apply Patch' });
     if (result.patch === 'Patched (restorable)') buttons.push({ label: 'Restore Original' });
     const { action } = await api.showDialog('info', 'Just Cause 2 Setup', {
       text: result.report + '\n\nClose JC2 before making changes. Enable and deploy installed mods in Vortex.',
@@ -114,12 +123,13 @@ function main(context) {
     } else if (action === 'Apply Patch' || action === 'Restore Original') {
       const restore = action === 'Restore Original';
       const confirm = await api.showDialog('question', action, {
-        text: (restore ? 'Restore the verified original JustCause2.exe?' :
-          'Back up JustCause2.exe and enable 4 GB addressing?') +
-          ' This affects all profiles and persists after purging mods.',
+        text: (restore ? 'Restore the matching original JustCause2.exe?' :
+          'Back up JustCause2.exe and enable 4 GB addressing? This invalidates any Windows signature.' +
+          (!result.build ? '\n\nUnrecognized JC2 build. The game may fail to launch. Only proceed with a trusted copy.' : '')) +
+          '\n\nThis affects all profiles and persists after purging mods.\nSHA-256: ' + result.digest,
       }, [{ label: 'Cancel' }, { label: action }]);
       if (confirm.action !== action || !active() || root !== location()) return;
-      await change(root, restore);
+      await change(root, restore, result.digest);
       log('info', 'JC2 executable verified', { action });
       return check(true);
     }

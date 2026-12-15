@@ -1,7 +1,7 @@
 const fs = require('fs').promises;
 const path = require('path');
 const { framework } = require('./installer');
-const { status, hash } = require('./patch');
+const { inspect, hash } = require('./patch');
 
 async function entries(dir) {
   try {
@@ -119,17 +119,19 @@ async function scan(root) {
     if (assets.has(name)) issues.push('Overrides composition: ' + assets.get(name).join(', '));
   }
   await checkArchives(root, issues);
-  const patch = await status(root);
-  if (patch === 'Stock') issues.push('4 GB patch available.');
-  if (patch === 'Unknown build') issues.push('Unrecognized executable. Automatic patching is disabled.');
+  const { patch, digest, build } = await inspect(root);
+  if (patch === 'Available' && build) issues.push('4 GB patch available.');
+  if (patch === 'Unsupported executable') issues.push('Unsupported executable. Patching is disabled.');
+  if (count && !build?.startsWith('Steam')) issues.push('Check ASI compatibility. The JC2 plugins were tested on Steam 1.0.0.2.');
   const report = [
+    'Executable: ' + (build || 'Unrecognized build'),
     '4 GB patch: ' + patch,
     'ASI loader: ' + loader,
     'Asset Composition: ' + (composer ? (enabled ? 'Enabled' : 'Disabled') : (manifests.length ? 'Missing' : 'Optional')),
     assets.size + ' loose assets, ' + count + ' ASI plugins, ' + manifests.length + ' manifests',
     '', ...(issues.length ? issues : ['No issues detected.']),
   ].join('\n');
-  return { report, issues, loader, composer, needsFramework: manifests.length > 0, patch };
+  return { report, issues, loader, composer, needsFramework: manifests.length > 0, patch, build, digest };
 }
 
 module.exports = { scan };
