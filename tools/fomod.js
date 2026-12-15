@@ -220,7 +220,7 @@ function build(project, stage, output, id, version) {
     Diagnostics: [
       toggle('Diagnostic Logging', 'Logging',
         'Record diagnostic messages in the mod log.',
-        'Disable diagnostic logging.', false, preview),
+        'Disable diagnostic logging.', null, preview),
     ],
   };
   const steps = Object.entries(pages).map(([page, groups]) =>

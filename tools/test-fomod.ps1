@@ -36,6 +36,7 @@ try {
         $logGroups = $xml.SelectNodes('//group[@name="Diagnostic Logging"]')
         if ($logGroups.Count -ne 1) { throw 'Expected one Diagnostic Logging group' }
         foreach ($option in $logGroups[0].SelectNodes('plugins/plugin')) {
+            if ($option.name -match '\(vanilla\)') { throw 'Diagnostic Logging is a mod setting' }
             $flag = $option.SelectSingleNode('conditionFlags/flag')
             $logFlagName = $flag.GetAttribute('name')
             $logFlags[$flag.InnerText] = switch -Regex ($option.name) {
