@@ -184,7 +184,7 @@ function main(context) {
   context.registerAction('mod-icons', 95, 'settings', { pinned: false }, 'Check Setup', inspect, active);
   context.once(() => {
     localThumbnails(api, covers(), active);
-    managed = setupMods(api, { selectors, actions, util });
+    managed = setupMods(api, { selectors, actions, util, log }, covers());
     watchLaunches(api, () => active() ? location() : undefined, () => util.getVortexPath('userData'), util.opn, log);
     let deploymentGeneration = 0;
     let pendingDependencies;
@@ -239,7 +239,11 @@ function main(context) {
       refresh();
     });
     api.events.on('profile-will-change', clearDependencies);
-    for (const event of ['startup', 'profile-did-change']) api.events.on(event, refresh);
+    api.events.on('startup', async () => {
+      refresh();
+      await managed.refreshCovers();
+    });
+    api.events.on('profile-did-change', refresh);
     for (const event of ['did-deploy', 'did-purge']) {
       api.onAsync(event, async profileId => {
         if (selectors.profileById(api.getState(), profileId)?.gameId === id) {

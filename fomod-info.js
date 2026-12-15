@@ -68,7 +68,11 @@ async function coverUrl(archive, entries, prefix, folder) {
   if (!image || !/\.(png|jpe?g|webp)$/.test(image)) return;
   const data = await readEntry(archive, entries.get(prefix + image), 8 * 1024 * 1024);
   if (!data) return;
-  const name = createHash('sha256').update(data).digest('hex') + path.extname(image);
+  return cacheCover(folder, data, path.extname(image));
+}
+
+async function cacheCover(folder, data, extension) {
+  const name = createHash('sha256').update(data).digest('hex') + extension;
   await fs.mkdir(folder, { recursive: true });
   const target = path.join(folder, name);
   await fs.writeFile(target, data, { flag: 'wx' }).catch(error => {
@@ -152,4 +156,4 @@ function localThumbnails(api, folder, active) {
   refresh();
 }
 
-module.exports = { fomodAttributes, localThumbnails };
+module.exports = { fomodAttributes, localThumbnails, cacheCover };

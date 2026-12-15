@@ -534,6 +534,8 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     assert.equal(patchMod.attributes.description, patchFix.description.long);
     assert.equal(patchMod.attributes.source, 'user-generated');
     for (const { attributes } of Object.values(mods)) {
+      const cover = attributes.jc2Setup === 'patch' ? '4gb-patch-cover.png' : 'ultimate-asi-loader-cover.png';
+      assert.deepEqual(await fs.readFile(new URL(attributes.pictureUrl)), await fs.readFile(path.join('artwork', cover)));
       assert.ok(attributes.installTime);
       assert.equal(attributes.name, attributes.customFileName);
       assert.ok(attributes.variant && attributes.version);
@@ -541,7 +543,12 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     delete patchMod.attributes.category;
     delete patchMod.attributes.source;
     mods.loader.attributes.source = 'unsupported';
-    events.startup();
+    const patchPicture = patchMod.attributes.pictureUrl;
+    delete patchMod.attributes.pictureUrl;
+    mods.loader.attributes.pictureUrl = 'custom-cover';
+    await events.startup();
+    assert.equal(patchMod.attributes.pictureUrl, patchPicture);
+    assert.equal(mods.loader.attributes.pictureUrl, 'custom-cover');
     events['gamemode-activated'](game.id);
     assert.equal(patchMod.attributes.category, undefined);
     assert.equal(patchMod.attributes.source, undefined);
@@ -565,6 +572,8 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     assert.equal(await fs.readFile(exe, 'utf8'), 'changed build');
   }
   if (process.env.JC2_PACKAGE) {
+    assert.deepEqual((await fs.readdir(path.join(base, 'artwork'))).sort(),
+      ['4gb-patch-cover.png', 'ultimate-asi-loader-cover.png']);
     assert.equal((await fs.readdir(base)).some(n => /\.(zip|asi|dll|exe)$/i.test(n)), false);
     const styles = await fs.readFile(sheet, 'ascii');
     const rules = styles.split('}');

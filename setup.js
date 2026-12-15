@@ -4,6 +4,7 @@ const { prepare, hash, inspect } = require('./patch');
 const { scan } = require('./scan');
 const { loader } = require('./packages.json');
 const { categoryId } = require('./categories');
+const { cacheCover } = require('./fomod-info');
 
 const game = 'justcause2';
 const exe = 'JustCause2.exe';
@@ -44,13 +45,30 @@ async function download(api, selectors) {
   return downloadId;
 }
 
-function setupMods(api, { selectors, actions, util }) {
+function setupMods(api, { selectors, actions, util, log }, coverFolder) {
   const mods = () => Object.values(api.getState().persistent?.mods?.[game] || {});
   const profile = () => selectors.activeProfile(api.getState());
   const location = () => selectors.discoveryByGame(api.getState(), game)?.path;
   const staged = mod => path.join(selectors.installPathForGame(api.getState(), game), mod.installationPath);
   const existing = kind => mods().find(mod => mod.attributes?.jc2Setup === kind);
   const enabled = (p, mod) => p?.modState?.[mod.id]?.enabled;
+
+  async function addCover(mod) {
+    const kind = mod?.attributes?.jc2Setup;
+    if (mod.attributes?.pictureUrl || (kind !== 'patch' && kind !== 'loader')) return;
+    const file = kind === 'patch' ? '4gb-patch-cover.png' : 'ultimate-asi-loader-cover.png';
+    try {
+      const data = await fs.readFile(path.join(__dirname, 'artwork', file));
+      const url = await cacheCover(coverFolder, data, '.png');
+      const current = api.getState().persistent.mods[game]?.[mod.id];
+      if (current?.attributes?.jc2Setup === kind && !current.attributes.pictureUrl)
+        api.store.dispatch(actions.setModAttribute(game, mod.id, 'pictureUrl', url));
+    } catch (err) {
+      log('warn', 'Could not add JC2 setup cover', { file, error: err.message });
+    }
+  }
+
+  const refreshCovers = () => Promise.all(mods().filter(mod => mod.attributes?.jc2Setup).map(addCover));
 
   function metadata(kind, name, modSize) {
     const category = categoryId(api.getState(), kind === 'patch' ? 'Performance' : 'Utilities');
@@ -157,6 +175,7 @@ function setupMods(api, { selectors, actions, util }) {
         api.store.dispatch(actions.setModAttribute(game, mod.id, key, value));
       }
     }
+    await addCover(api.getState().persistent.mods?.[game]?.[mod.id]);
     ensureActive();
     if (!enabled(profile(), mod)) api.store.dispatch(actions.setModEnabled(p.id, mod.id, true));
     await request(api, 'deploy-mods');
@@ -171,7 +190,7 @@ function setupMods(api, { selectors, actions, util }) {
     }
   }
 
-  return { existing, install };
+  return { existing, install, refreshCovers };
 }
 
 module.exports = { setupMods, descriptions };
