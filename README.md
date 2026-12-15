@@ -38,6 +38,14 @@ Install mod ZIPs on Mods. Use Vortex conflict rules or individual file overrides
 
 For setup failures, include the JC2 setup check entries from vortex.log and the mod archive layout.
 
+## FOMOD
+
+Vortex handles fomod/ModuleConfig.xml. Use paths relative to the game folder. Set loose destinations to dropzone/ followed by the lowercase filename. The JC2 archive router does not run after a FOMOD selection.
+
+Run build-fomods.ps1 with PowerShell 7.4, Node 22, CMake and MSVC Win32 to build the four sibling INI mods. Each ZIP appears in the corresponding releases folder. The first choice in each group matches the source INI. Reinstall to change options. Manual edits to the deployed INI can be lost on reinstall.
+
+Install Asset Composition separately for Tether and Wingsuit. The framework owns compose.enabled. Disabling Wingsuit in the installer also omits its Controls manifest.
+
 ## Build
 
 Run build.ps1 with PowerShell 7. Supply -FrameworkZip for a different location of the exact 0.3.0 release. The build downloads the pinned Win32 loader if needed, verifies both ZIPs against packages.json and writes releases/. The framework and loader are optional installs.

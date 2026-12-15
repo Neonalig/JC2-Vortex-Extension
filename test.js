@@ -140,6 +140,9 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   assert.equal(game.queryModPath(), '.');
   assert.equal((await installer[2]([], 'other')).supported, false);
   assert.equal((await installer[2]([], 'justcause2')).supported, true);
+  for (const config of ['fomod/ModuleConfig.xml', 'Wrapper\\FOMOD\\moduleconfig.XML']) {
+    assert.equal((await installer[2]([config, 'Options/1.ini', 'mod.asi'], 'justcause2')).supported, false);
+  }
   assert.equal((await installer[3](['mod/test.dds'])).instructions[0].destination, 'dropzone\\test.dds');
   await deploy('other');
   assert.equal(notice, undefined);
