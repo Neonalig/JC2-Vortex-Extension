@@ -75,7 +75,7 @@ Recommended choices match the standalone settings. Vanilla marks the original ga
 
 Keep the ZIP names intact for local Vortex metadata. Each package also includes the mod name, version, author and description in `fomod/info.xml`. Nexus downloads use listing metadata.
 
-Independent Tether and Wingsuit work standalone. Install Asset Composition separately for the Controls entries. The current previews preselect Asset Composition when both its ASI and `JC2AssetComposition/compose.enabled` are present. Otherwise they preselect Standalone. The choice stays editable.
+The Wingsuit, Independent Tether and Panau Radio FOMODs recommend Asset Composition when both its ASI and `JC2AssetComposition/compose.enabled` are deployed. Otherwise they recommend Standalone. The extension supplies the file list. Each installer defines its own choices and defaults.
 
 ### Cross-mod dependencies
 

@@ -6,7 +6,6 @@ const { restoreLegacy } = require('./patch');
 const { setupMods, descriptions } = require('./setup');
 const { ensureCategories } = require('./categories');
 const { previewAttributes } = require('./previews');
-const { preselectControls } = require('./controls-install');
 const { dependencyReducer, deployedFiles, update: updateFomodFiles } = require('./fomod-dependencies');
 const { watchLaunches } = require('./launch-diagnostics');
 const packages = require('./packages.json');
@@ -210,16 +209,12 @@ function main(context) {
       return task;
     }
 
-    api.onAsync('will-install-mod', async (gameId, archiveId, modId, info) => {
+    api.onAsync('will-install-mod', async (gameId, _archiveId, _modId, info) => {
       const root = location();
       if (gameId !== id || !root || !active() ||
           (info?.profileId && info.profileId !== selectors.activeProfile(api.getState())?.id)) return;
 
       await refreshDependencies();
-      if (!active() || root !== location()) return;
-      const state = api.getState();
-      const archive = state.persistent.downloads?.files?.[archiveId]?.localPath ?? modId;
-      await preselectControls(state, root, archive, info);
     });
     const addCategories = gameId => {
       if (gameId === id) queueMicrotask(() => ensureCategories(api, actions));

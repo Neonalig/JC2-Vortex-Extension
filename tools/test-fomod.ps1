@@ -108,7 +108,10 @@ try {
         if ($conditional.Count) {
             $required = @('JC2AssetComposition.asi', 'JC2AssetComposition\compose.enabled')
             if ($conditional.Count -ne 2 -or $options.Count -ne 2 -or
-                $group.SelectNodes('plugins/plugin/typeDescriptor/dependencyType/patterns/pattern/type[@name="Recommended"]').Count -ne 1) {
+                $default[0].name -ne 'Standalone' -or
+                $options[0].name -ne 'Asset Composition' -or
+                $conditional[0].patterns.pattern.type.name -ne 'Recommended' -or
+                $conditional[1].patterns.pattern.type.name -ne 'Optional') {
                 throw "Expected complementary controls options for $($group.name)"
             }
             foreach ($optionType in $conditional) {
@@ -123,7 +126,7 @@ try {
         }
         $count *= $options.Count
         foreach ($option in $options) {
-            $recommended = $null -ne $option.SelectSingleNode('typeDescriptor/type[@name="Recommended"] | typeDescriptor/dependencyType/patterns/pattern/type[@name="Recommended"]')
+            $recommended = $null -ne $option.SelectSingleNode('typeDescriptor/type[@name="Recommended"]')
             if (!$option.description -or ($option.name.Contains('(recommended)') -ne $recommended)) {
                 throw "Check description and label for $($group.name) / $($option.name)"
             }

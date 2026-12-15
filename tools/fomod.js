@@ -3,12 +3,11 @@ const path = require('path');
 const assert = require('assert/strict');
 
 const { metadata } = require('../previews');
-const { controlsGroup, compositionChoice, standaloneChoice } = require('../controls-install');
 
 function controls(composition, standalone) {
-  return [controlsGroup, [
-    [compositionChoice, composition, {}, false, true],
-    [standaloneChoice, standalone, {}, false, false],
+  return ['Controls Integration', [
+    ['Asset Composition', composition, {}, false, true],
+    ['Standalone', standalone, {}, false, false],
   ], 'Asset Composition is installed separately.', ['JC2AssetComposition.asi', 'JC2AssetComposition\\compose.enabled']];
 }
 
@@ -211,7 +210,7 @@ function build(project, stage, output, id, version) {
     const i = nextFlag++;
     const comparison = intro && options.map(([label, note]) => label + ' - ' + note).join('\n');
     const plugins = options.map(([label, note, , vanilla], j) => {
-      const suffix = (j ? '' : ' (recommended)') + (vanilla ? ' (vanilla)' : '');
+      const suffix = (j || dependencies ? '' : ' (recommended)') + (vanilla ? ' (vanilla)' : '');
       const description = intro ? intro + '\n\n' + comparison : note;
       return '<plugin name="' + escapeXml(label + suffix) + '"><description>' + escapeXml(description) + '</description>' +
         '<image path="' + cover + '"/>' +
