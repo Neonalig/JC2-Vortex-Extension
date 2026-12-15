@@ -243,7 +243,8 @@ function build(project, stage, output, id, version) {
   });
   const required = [asi];
   if (project === 'Panau Radio') {
-    required.push(...['icon-off.png', 'power-on.wav', 'power-off.wav', 'station-change.wav', 'tune.wav']
+    required.push(...['icon-off.png', 'arc.png', 'title.png', 'station.png', 'selection.png',
+      'power-on.wav', 'power-off.wav', 'station-change.wav', 'tune.wav']
       .map(name => 'PanauRadio\\Theme\\Default\\' + name));
   }
   if (!steps.length) required.push(ini);
