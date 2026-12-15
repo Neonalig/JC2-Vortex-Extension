@@ -15,7 +15,7 @@ Vortex checks Steam libraries, GOG installations and Windows registry entries. T
 
 - Fix downloads Win32 Ultimate ASI Loader 9.7.4 from GitHub through Vortex. The extension checks the ZIP and DLL hashes before enabling the mod. Existing dinput8.dll files block the shortcut. Check other loaders manually before adding a second one.
 - Find Framework opens Nexus Mods when deployed manifests need JC2 Asset Composition. Install the framework separately. It requires a Win32 ASI loader supporting InitializeASI and the x86 Visual C++ runtime. The framework supplies compose.enabled.
-- Apply Patch enables 4 GB addressing on 64-bit Windows. It changes the Win32 large-address flag and recalculates the full PE checksum. This invalidates any Windows signature. An unrecognized build may fail to launch. Check Setup shows the build and logs its SHA-256.
+- Generate Patch creates a User-Generated mod that enables 4 GB addressing on 64-bit Windows. It changes the Win32 large-address flag and recalculates the full PE checksum. This invalidates any Windows signature. An unrecognized build may fail to launch. Check Setup shows the build and logs its SHA-256.
 - Purge Mods removes deployed files and restores the original executable from JustCause2.exe.vortex_backup. Deploy Mods reapplies enabled mods. After a Steam update, remove the old patch mod and generate a new one. Keep the generated patch local. It contains your copy of JustCause2.exe.
 - Restore Original is only for legacy manual patches. It requires a matching JustCause2.exe.jc2-original or JustCause2.exe.Backup that reproduces the current executable exactly.
 - Open Dropzone opens the live folder. The scan leaves manual files and generated caches in place.

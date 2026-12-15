@@ -9,6 +9,7 @@ const packages = require('./packages.json');
 const id = 'justcause2';
 const exe = 'JustCause2.exe';
 const checkEvent = 'jc2-setup-check';
+const generatePatch = 'Generate Patch';
 
 async function installMod(api, files) {
   let groups;
@@ -97,12 +98,11 @@ function main(context) {
       if (!result || result.root !== root || !sameProfile()) return;
       if (kind === 'patch') {
         if (result.patch !== 'Available') return;
-        const confirm = await api.showDialog('question', 'Apply Patch', {
-          text: 'Close JC2. Enable 4 GB addressing as a local Vortex mod? The deployed copy loses its Windows signature. Purge Mods restores the original.' +
-            (!result.build ? '\n\nUnrecognized JC2 build. The game may fail to launch. Only proceed with a trusted copy.' : '') +
-            '\n\nSHA-256: ' + result.digest,
-        }, [{ label: 'Cancel' }, { label: 'Apply Patch' }]);
-        if (confirm.action !== 'Apply Patch') return;
+        const confirm = await api.showDialog('question', generatePatch, {
+          text: 'Generate a 4 GB patch from your copy of JustCause2.exe? The patched copy loses its Windows signature.' +
+            (!result.build ? '\n\nUnrecognized JC2 build. Only continue if you trust this copy.\nSHA-256: ' + result.digest : ''),
+        }, [{ label: 'Cancel' }, { label: generatePatch }]);
+        if (confirm.action !== generatePatch) return;
       } else if (result.loader !== 'Missing') return;
       if (!sameProfile()) return;
       await managed.install(kind, root, result);
@@ -114,9 +114,9 @@ function main(context) {
 
   const checks = [
     ['patch', r => r.patch === 'Available', 'JC2 4 GB patch available',
-      'Fix creates a local patch mod for this executable and deploys it. Close Just Cause 2 first.'],
-    ['loader', r => r.loader === 'Missing', 'JC2 ASI loader missing',
-      'Fix downloads Ultimate ASI Loader ' + packages.loader.version + ' (Win32) from ThirteenAG, verifies it and deploys it as a mod. Close Just Cause 2 first.'],
+      'On 64-bit Windows, the 4 GB patch raises JC2\'s memory limit from 2 GB to 4 GB. This can reduce out-of-memory crashes with high-resolution textures.'],
+    ['loader', r => r.loader === 'Missing', 'JC2 ASI plugins need a loader',
+      'Ultimate ASI Loader starts plugins like JC2 Bug Fixes and Wingsuit when the game launches. Mods that only use dropzone work without it.'],
   ];
   for (const [kind, needed, short, long] of checks) {
     context.registerTest('justcause2-' + kind, checkEvent, async () => {
@@ -137,16 +137,16 @@ function main(context) {
     const buttons = [{ label: 'Close' }, { label: 'Open Dropzone' }];
     if (result.loader === 'Missing') buttons.push({ label: 'Install Loader' });
     if (!result.composer && result.needsFramework) buttons.push({ label: 'Find Framework' });
-    if (result.patch === 'Available') buttons.push({ label: 'Apply Patch' });
+    if (result.patch === 'Available') buttons.push({ label: generatePatch });
     if (result.patch === 'Patched (restorable)') buttons.push({ label: 'Restore Original' });
     const { action } = await api.showDialog('info', 'Just Cause 2 Setup', {
-      text: result.report + '\n\nClose JC2 before making changes. Use Purge Mods to undo deployment.',
+      text: result.report,
     }, buttons);
     if (!active() || root !== location()) return;
     if (action === 'Open Dropzone') return util.opn(path.join(root, 'dropzone'));
     if (action === 'Find Framework') return util.opn(packages.frameworkUrl);
     if (action === 'Install Loader') return fix('loader', root);
-    if (action === 'Apply Patch') return fix('patch', root);
+    if (action === generatePatch) return fix('patch', root);
     if (action === 'Restore Original') {
       const confirm = await api.showDialog('question', action, {
         text: 'Restore the verified original executable for this manually patched installation?',
@@ -170,13 +170,17 @@ function main(context) {
   context.once(() => {
     managed = setupMods(api, { selectors, actions, util });
     api.setStylesheet('justcause2-art', path.join(__dirname, 'jc2.scss'));
-    for (const event of ['startup', 'gamemode-activated', 'profile-did-change']) api.events.on(event, refresh);
+    const initialize = () => {
+      managed.fillMissingSources();
+      refresh();
+    };
+    for (const event of ['startup', 'gamemode-activated', 'profile-did-change']) api.events.on(event, initialize);
     for (const event of ['did-deploy', 'did-purge']) {
       api.onAsync(event, async profileId => {
         if (selectors.profileById(api.getState(), profileId)?.gameId === id) refresh();
       });
     }
-    refresh();
+    initialize();
   });
   return true;
 }

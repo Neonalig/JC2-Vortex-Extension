@@ -293,6 +293,8 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     await fs.copyFile(process.env.JC2_LOADER, zip);
     const loaderFix = await checks['justcause2-loader']();
     const patchFix = await checks['justcause2-patch']();
+    assert.match(patchFix.description.long, /2 GB to 4 GB/);
+    assert.match(loaderFix.description.long, /dropzone/i);
     existing = true;
     await loaderFix.automaticFix();
     assert.equal(mods.loader.attributes.version, '9.7.4');
@@ -300,9 +302,24 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     choice = 'Cancel';
     await patchFix.automaticFix();
     assert.equal(Object.keys(mods).length, 1);
-    choice = 'Apply Patch';
+    choice = 'Generate Patch';
     await patchFix.automaticFix();
     assert.equal(Object.keys(mods).length, 2);
+    const patchMod = Object.values(mods).find(m => m.attributes.jc2Setup === 'patch');
+    function checkSources() {
+      assert.equal(patchMod.attributes.source, 'user-generated');
+      assert.equal(mods.loader.attributes.source, 'website');
+      assert.equal(mods.loader.attributes.url, 'https://github.com/ThirteenAG/Ultimate-ASI-Loader');
+    }
+    checkSources();
+    delete patchMod.attributes.source;
+    delete mods.loader.attributes.source;
+    delete mods.loader.attributes.url;
+    events.startup();
+    checkSources();
+    mods.loader.attributes.source = 'unsupported';
+    events['gamemode-activated'](game.id);
+    assert.equal(mods.loader.attributes.source, 'unsupported');
     assert.equal((await patch.inspect(dir)).patch, 'Enabled via Vortex');
     const output = await fs.readFile(exe);
     assert.ok(output.equals(enable(stock)));

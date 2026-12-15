@@ -6,6 +6,11 @@ const { loader } = require('./packages.json');
 
 const game = 'justcause2';
 const exe = 'JustCause2.exe';
+const patchSource = { source: 'user-generated' };
+const loaderSource = {
+  source: 'website',
+  url: 'https://github.com/ThirteenAG/Ultimate-ASI-Loader',
+};
 
 function request(api, event, ...args) {
   return new Promise((resolve, reject) => {
@@ -39,12 +44,27 @@ async function download(api, selectors) {
 }
 
 function setupMods(api, { selectors, actions, util }) {
-  const mods = () => Object.values(api.getState().persistent.mods?.[game] || {});
+  const mods = () => Object.values(api.getState().persistent?.mods?.[game] || {});
   const profile = () => selectors.activeProfile(api.getState());
   const location = () => selectors.discoveryByGame(api.getState(), game)?.path;
   const staged = mod => path.join(selectors.installPathForGame(api.getState(), game), mod.installationPath);
   const existing = kind => mods().find(mod => mod.attributes?.jc2Setup === kind);
   const enabled = (p, mod) => p?.modState?.[mod.id]?.enabled;
+
+  function setSource(mod, metadata) {
+    if (mod.attributes?.source && mod.attributes.source !== metadata.source) return;
+    for (const [key, value] of Object.entries(metadata)) {
+      if (!mod.attributes?.[key]) api.store.dispatch(actions.setModAttribute(game, mod.id, key, value));
+    }
+  }
+
+  function fillMissingSources() {
+    for (const mod of mods()) {
+      const kind = mod?.attributes?.jc2Setup;
+      if (kind === 'loader') setSource(mod, loaderSource);
+      if (kind === 'patch') setSource(mod, patchSource);
+    }
+  }
 
   async function validatePatch(mod, root) {
     const { jc2Original, jc2Patched } = mod.attributes;
@@ -95,7 +115,7 @@ function setupMods(api, { selectors, actions, util }) {
           attributes: {
             name: 'JC2 4 GB Patch', customFileName: 'JC2 4 GB Patch', installTime: new Date(),
             version: current.build ? '1.0.0.2' : 'Local', variant: current.build || current.digest.slice(0, 12),
-            jc2Setup: kind, jc2Original: current.digest, jc2Patched: hash(data),
+            ...patchSource, jc2Setup: kind, jc2Original: current.digest, jc2Patched: hash(data),
           },
         };
         const dir = staged(mod);
@@ -130,11 +150,12 @@ function setupMods(api, { selectors, actions, util }) {
       if ((await scan(root)).loader !== 'Missing') throw new Error('The loader changed. Run Check Setup again.');
       const attributes = {
         jc2Setup: kind, customFileName: 'Ultimate ASI Loader', author: 'ThirteenAG',
-        version: loader.version, variant: 'Win32', homepage: 'https://github.com/ThirteenAG/Ultimate-ASI-Loader',
+        version: loader.version, variant: 'Win32', homepage: loaderSource.url,
       };
       for (const [key, value] of Object.entries(attributes)) {
         api.store.dispatch(actions.setModAttribute(game, mod.id, key, value));
       }
+      setSource(mod, loaderSource);
     }
     ensureActive();
     if (!enabled(profile(), mod)) api.store.dispatch(actions.setModEnabled(p.id, mod.id, true));
@@ -150,7 +171,7 @@ function setupMods(api, { selectors, actions, util }) {
     }
   }
 
-  return { existing, install };
+  return { existing, install, fillMissingSources };
 }
 
 module.exports = { setupMods };
