@@ -127,7 +127,7 @@ const mods = {
   'Vehicle Camera Modes': {},
   'Panau Radio': {
     Radio: [
-      controls('Add Tune Radio to the Vehicles, Helicopters and Planes key maps.',
+      controls('Add Tune Radio to vehicle key maps and Radio Volume to Audio settings with Asset Composition 0.4.0.',
         'Use Left Arrow to tune the radio and hold it to turn the radio off.'),
     ],
   },
