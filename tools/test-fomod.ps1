@@ -83,6 +83,13 @@ try {
     }
 
     $groups = $xml.SelectNodes('//group')
+    if (!$Unified -and !$groups.Count) {
+        if (!$xml.SelectNodes('/config/requiredInstallFiles/*').Count) {
+            throw 'Expected required assets'
+        }
+        Write-Output "$Archive passed required-file validation."
+        return
+    }
     $choices = @{}
     $defaults = @{}
     $count = 1

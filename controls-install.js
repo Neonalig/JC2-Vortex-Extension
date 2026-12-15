@@ -7,6 +7,7 @@ const compositionChoice = 'Asset Composition';
 const standaloneChoice = 'Standalone';
 const installers = {
   'jc2-wingsuit': { step: 'Wingsuit', version: '1.0.1' },
+  'jc2-panau-radio': { step: 'Radio', version: '0.1.1' },
   jc2independenttether: { step: 'Tether Controls', version: '2.0.14' },
 };
 
@@ -28,7 +29,7 @@ async function hasComposition(root) {
 
 async function preselectControls(state, root, archiveName, info) {
   if (!root || !info || info.choices != null || !atLeast(state.app?.appVersion, [2, 12, 0])) return;
-  const match = /^(JC2-Wingsuit|JC2IndependentTether)-(\d+\.\d+\.\d+)-preview(?:[.\s()-].*)?$/i
+  const match = /^(JC2-Wingsuit|JC2-Panau-Radio|JC2IndependentTether)-(\d+\.\d+\.\d+)-preview(?:[.\s()-].*)?$/i
     .exec(path.win32.basename(archiveName ?? '').replace(/\.zip$/i, ''));
   if (!match) return;
   const installer = installers[match[1].toLowerCase()];

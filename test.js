@@ -78,6 +78,7 @@ test('current FOMODs keep their native wizard and preselect controls from deploy
   const state = { app: { appVersion: '2.12.0' } };
   const files = [
     ['JC2-Wingsuit-1.0.1-preview.zip', 'Wingsuit'],
+    ['JC2-Panau-Radio-0.1.1-preview.zip', 'Radio'],
     ['JC2IndependentTether-2.0.14-preview-17.zip', 'Tether Controls'],
   ];
   async function expectChoice(name) {
@@ -460,11 +461,15 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     assert.deepEqual(await extract({ download: { ...download, game: ['other'] } }), {});
     assert.deepEqual(await extract({ download: { ...download, modInfo: { nexus: { ids: {} } } } }), {});
   }
-  for (const [id, version, name, category] of [
-    ['JC2-Wingsuit', '1.0.0', 'Wingsuit', 'Movement'],
+  for (const [id, version, name, category, controls = false] of [
+    ['JC2-Wingsuit', '1.0.0', 'Wingsuit', 'Movement', true],
     ['JC2-Parachute-Improvements', '3.0.0', 'Parachute Improvements', 'Movement'],
     ['JC2-Vehicle-Camera-Modes', '0.1.1', 'Vehicle Camera Modes', 'Vehicles'],
     ['JC2-Panau-Radio', '0.1.0', 'Panau Radio', 'Audio'],
+    ['JC2-Panau-Radio', '0.1.1', 'Panau Radio', 'Audio', true],
+    ['JC2-Panau-Radio-Example-Stations', '0.1.1', 'Panau Radio Example Stations', 'Audio'],
+    ['JC2-Panau-Map-Tools', '0.1.1', 'Panau Map Tools', 'User Interface'],
+    ['JC2-Black-Market-Weapon-Icons', '0.1.1', 'Black Market Weapon Icons', 'User Interface'],
   ]) {
     for (const suffix of ['', '-preview', '-FOMOD-preview', '-manual-preview']) {
       const localPath = id + '-' + version + suffix + '.zip';
@@ -472,7 +477,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
       assert.equal(attrs.customFileName, name);
       assert.equal(attrs.version, suffix === '-preview' ? version + '-preview' : version);
       assert.equal(categories[attrs.category].name, category);
-      assert.equal(/Asset Composition/.test(attrs.description), id === 'JC2-Wingsuit');
+      assert.equal(/Asset Composition/.test(attrs.description), controls);
     }
   }
   const framework = await extract({ download: { game: [game.id], localPath: 'JC2-Asset-Composition-0.3.1.zip' } });

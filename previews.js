@@ -10,13 +10,18 @@ const mods = {
   JC2BugFixes: ['JC2 Bug Fixes', 'Bug Fixes', 'Fix decal, tree and weapon crashes, and steady the grapple reel camera.'],
   'JC2-Vehicle-Camera-Modes': ['Vehicle Camera Modes', 'Vehicles', 'Cycle stock, raised chase and first-person vehicle views.'],
   'JC2-Panau-Radio': ['Panau Radio', 'Audio', 'Play custom radio stations in vehicles.'],
+  'JC2-Panau-Radio-Example-Stations': ['Panau Radio Example Stations', 'Audio', 'Music, mixed and talk stations for Panau Radio.', ' Requires Panau Radio.'],
+  'JC2-Panau-Map-Tools': ['Panau Map Tools', 'User Interface', 'Add edge panning and drag controls to the PDA and beacon maps.', ''],
+  'JC2-Black-Market-Weapon-Icons': ['Black Market Weapon Icons', 'User Interface', 'Show weapon grip markers in the Black Market.', ''],
+  'JC2-Panau-Map-Tools-and-Weapon-Icons': ['Panau Map Tools and Weapon Icons', 'User Interface', 'Use both PDA mods in one bundle.', ''],
   'JC2-Asset-Composition': ['JC2 Asset Composition', 'Frameworks', 'Merge controls and keyboard bindings from multiple mods at launch.'],
 };
 
 function metadata(id, version) {
-  const [name, category, summary] = mods[id];
-  const controls = id === 'JC2-Wingsuit' || id === 'JC2IndependentTether';
-  const description = summary + ' Requires a Win32 ASI loader.' +
+  const [name, category, summary, requirements = ' Requires a Win32 ASI loader.'] = mods[id];
+  const controls = id === 'JC2-Wingsuit' || id === 'JC2IndependentTether' ||
+    (id === 'JC2-Panau-Radio' && !/^0\.1\.0(?:-|$)/.test(version));
+  const description = summary + requirements +
     (controls ? ' Install JC2 Asset Composition for custom controls.' : '');
   return { name, author, version, description, category };
 }

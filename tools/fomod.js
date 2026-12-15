@@ -125,7 +125,12 @@ const mods = {
     ],
   },
   'Vehicle Camera Modes': {},
-  'Panau Radio': {},
+  'Panau Radio': {
+    Radio: [
+      controls('Add Tune Radio to the Vehicles, Helicopters and Planes key maps.',
+        'Use Left Arrow to tune the radio and hold it to turn the radio off.'),
+    ],
+  },
 };
 
 function configure(ini, changes) {
@@ -185,7 +190,7 @@ function build(project, stage, output, id, version) {
   const asi = contents.find(f => f.endsWith('.asi'));
   const ini = asi.replace(/\.asi$/, '.ini');
   const manifest = contents.find(f => f.endsWith('.jc2mod.json'));
-  assert.equal(Boolean(manifest), ['Independent Tether', 'Wingsuit'].includes(project));
+  assert.equal(Boolean(manifest), ['Independent Tether', 'Wingsuit', 'Panau Radio'].includes(project));
   const coverPath = path.join(project, 'artwork', 'cover.png');
   assert(fs.existsSync(coverPath), 'Missing FOMOD cover: ' + coverPath);
   const cover = 'fomod\\cover.png';
@@ -242,9 +247,7 @@ function build(project, stage, output, id, version) {
   });
   const required = [asi];
   if (project === 'Panau Radio') {
-    const icon = path.join(output, 'PanauRadio', 'icon-off.png');
-    fs.renameSync(path.join(output, 'PanauRadio', 'off-icon.png'), icon);
-    required.push('PanauRadio\\icon-off.png', 'JC2PanauRadio-Install.md', 'JC2PanauRadio-License.txt');
+    required.push('PanauRadio\\icon-off.png');
   }
   writePackage(output, title,
     '<requiredInstallFiles>' + required.map(name => file(name)).join('') + '</requiredInstallFiles>\n' +
@@ -253,5 +256,24 @@ function build(project, stage, output, id, version) {
   console.log(title + ': ' + rows.length + ' combinations');
 }
 
-if (require.main === module) build(...process.argv.slice(2));
+function buildAssets(project, stage, output, id, version) {
+  const info = metadata(id, version);
+  const files = fs.readdirSync(stage, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile())
+    .map(entry => path.relative(stage, path.join(entry.parentPath, entry.name)).replaceAll(path.sep, '\\'))
+    .sort();
+  assert(files.length, 'Missing install assets');
+  const cover = 'fomod\\cover.png';
+  fs.cpSync(stage, output, { recursive: true });
+  fs.mkdirSync(path.join(output, 'fomod'), { recursive: true });
+  fs.copyFileSync(path.join(project, 'artwork', 'cover.png'), path.join(output, 'fomod', 'cover.png'));
+  writePackage(output, info.name, '<requiredInstallFiles>' +
+    files.map(name => file(escapeXml(name))).join('') + '</requiredInstallFiles>', info, cover);
+}
+
+if (require.main === module) {
+  const [mode, ...args] = process.argv.slice(2);
+  if (mode === '--assets') buildAssets(...args);
+  else build(mode, ...args);
+}
 module.exports = { writePackage, file };
