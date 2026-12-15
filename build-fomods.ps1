@@ -3,19 +3,23 @@ param(
     [ValidateSet('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist')]
     [string[]]$Project = @('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist'),
     [ValidateSet('Release', 'Debug')]
-    [string]$Configuration = 'Release',
+    [string]$Configuration,
     [string]$Schema
 )
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
+if (-not $Configuration) {
+    throw 'Choose one build configuration with -Configuration Debug or -Configuration Release.'
+}
+
 $schemaPath = if ($Schema) { (Resolve-Path -LiteralPath $Schema).Path }
 Push-Location (Split-Path $PSScriptRoot)
 try {
     foreach ($repo in $Project) {
-        $build = "$repo/build/vortex"
-        cmake -S $repo -B $build -A Win32 -DBUILD_TESTING=ON
+        $build = "$repo/build/vortex-$($Configuration.ToLowerInvariant())"
+        cmake -S $repo -B $build -A Win32 -DBUILD_TESTING=ON "-DCMAKE_CONFIGURATION_TYPES=$Configuration"
         cmake --build $build --config $Configuration -- /m:1 /nr:false
         ctest --test-dir $build -C $Configuration --output-on-failure
         $run = "$build/$([guid]::NewGuid())"

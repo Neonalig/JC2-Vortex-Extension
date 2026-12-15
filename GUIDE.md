@@ -57,7 +57,7 @@ For setup failures, include the JC2 setup check entries from vortex.log and the 
 
 ## Launch diagnostics
 
-When Vortex sees Just Cause 2 close shortly after launch or finds a new JC2 crash report, it offers **View Diagnostics**. The dialog points to updated mod logs, the Vortex log, and any available Windows report or dump. It also identifies the Steam startup exit code when Vortex records it.
+When Vortex sees Just Cause 2 close shortly after launch or finds a new JC2 crash report, it offers **View Diagnostics**. The dialog points to updated mod logs, the Vortex log, and any available Windows report or dump. It also identifies the Steam wrapper exit code when Vortex records it.
 
 Launch monitoring follows the JC2 process tracked by Vortex. A quick close can also be a normal exit. The extension reads existing reports and dumps without creating or sending them.
 
@@ -67,7 +67,7 @@ Vortex handles fomod/ModuleConfig.xml. Use paths relative to the game folder. Se
 
 Each ZIP supports Vortex and manual installation. For a manual install, extract the game files beside JustCause2.exe. The root INI has the recommended settings. You can skip the fomod folder.
 
-Run `build-fomods.ps1` with PowerShell 7.4, Node 22, CMake and MSVC Win32 to build the sibling INI mods. Use `-Project Wingsuit` to build just one. `-Configuration Release` is the default and packages diagnostics off. `-Configuration Debug` packages diagnostics on and adds `-preview` to the ZIP name and FOMOD version. Each ZIP appears in the corresponding `releases` folder. Reinstall in Vortex to change options. Manual edits to the deployed INI can be lost on reinstall.
+Run `build-fomods.ps1` with PowerShell 7.4, Node 22, CMake and MSVC Win32 to build the sibling INI mods. Use `-Project Wingsuit` to build just one. Choose one configuration per run. `-Configuration Release` packages diagnostics off. `-Configuration Debug` packages diagnostics on and adds `-preview` to the ZIP name and FOMOD version. Each ZIP appears in the corresponding `releases` folder. Reinstall in Vortex to change options. Manual edits to the deployed INI can be lost on reinstall.
 
 Recommended choices match the standalone settings. Vanilla marks the original game behaviour for that option. Parachute Improvements defaults to Glide Carry, Stock Pull and native Reel In. Wingsuit defaults to Standard flight with the booster off.
 

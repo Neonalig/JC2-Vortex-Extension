@@ -131,7 +131,7 @@ function watchLaunches(api, getRoot, getUserData, open, log) {
 
 async function showDiagnostics(api, open, { root, vortexLog, logs, dumps, reports, code }) {
   const text = [
-    code === fatalStartup ? 'JC2 exited in the Steam startup handler (0x8000DEAD).' :
+    code === fatalStartup ? 'JC2 exited in its Steam wrapper (0x8000DEAD).' :
       code ? 'Vortex recorded a child process exit during this run (0x' + code.toUpperCase() + ').' : null,
     dumps.length ? 'Dumps\n' + dumps.join('\n') : 'No new JC2 dump was found.',
     reports.length ? 'Windows Error Reporting\n' + reports.join('\n') : null,
