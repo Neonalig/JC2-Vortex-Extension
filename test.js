@@ -237,7 +237,11 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     log() {}, selectors: { activeGameId: () => game.id, discoveryByGame: () => ({ path: dir }),
       installPathForGame: () => staging, activeProfile: () => profile, downloadPathForGame: () => dir,
       profileById: (_, pid) => pid === profile.id ? profile : undefined },
-    actions: { setModAttribute: (_, id, key, value) => () => mods[id].attributes[key] = value,
+    actions: { setCategory: (gameId, id, value) => () => {
+      state.persistent.categories ??= {};
+      state.persistent.categories[gameId] ??= {};
+      state.persistent.categories[gameId][id] = value;
+    }, setModAttribute: (_, id, key, value) => () => mods[id].attributes[key] = value,
       setModEnabled: (_, id, enabled) => () => profile.modState[id] = { enabled } },
     util: { DataInvalid: Error, ProcessCanceled: Error,
       UserCanceled: class extends Error {}, opn: url => opened = url },
@@ -260,14 +264,19 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   assert.ok(game.queryArgs.registry.some(r => r.id.endsWith('GOG.com\\Games\\1833855510:path')));
   assert.deepEqual(game.requiredFiles, ['JustCause2.exe', 'archives_win32/pc0.tab']);
   assert.equal(game.queryModPath(), '.');
-  for (const [id, title] of Object.entries({
-    'JC2-Wingsuit': 'Wingsuit', JC2BugFixes: 'JC2 Bug Fixes',
-    JC2FallingControl: 'Falling Control', JC2IndependentTether: 'Independent Tether',
+  await Promise.resolve();
+  const categories = state.persistent.categories.justcause2;
+  for (const name of ['Vehicles', 'Weapons', 'Models and Textures', 'Gameplay', 'Weather and Lighting']) {
+    assert.ok(Object.values(categories).some(c => c.name === name && c.parentCategory === '1'));
+  }
+  for (const [id, [title, category]] of Object.entries({
+    'JC2-Wingsuit': ['Wingsuit', 'Movement'], JC2BugFixes: ['JC2 Bug Fixes', 'Bug Fixes'],
+    JC2FallingControl: ['Falling Control', 'Movement'], JC2IndependentTether: ['Independent Tether', 'Grappling Hook'],
   })) {
-    const download = { game: [game.id], localPath: id + '-2.1.2-FOMOD-preview2.zip' };
+    const download = { game: [game.id], localPath: id + '-2.1.2-FOMOD-preview3.zip' };
     const attrs = await extract({ download });
     assert.equal(attrs.customFileName, title);
-    assert.equal(attrs.category, '2');
+    assert.equal(categories[attrs.category].name, category);
     assert.equal(attrs.author, 'JC2 Modding');
     assert.equal(attrs.version, '2.1.2');
     assert.equal(attrs.source, 'user-generated');
@@ -276,6 +285,19 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     assert.deepEqual(await extract({ download: { ...download, game: ['other'] } }), {});
     assert.deepEqual(await extract({ download: { ...download, modInfo: { nexus: { ids: {} } } } }), {});
   }
+  const framework = await extract({ download: { game: [game.id], localPath: 'JC2-Asset-Composition-0.3.1.zip' } });
+  assert.equal(categories[framework.category].name, 'Frameworks');
+  const enhanced = await extract({ download: { game: [game.id], localPath: 'JC2-Enhanced-Edition-Active-FOMOD.zip' } });
+  assert.equal(categories[enhanced.category].name, 'Overhauls');
+  const refreshed = { 1: { name: 'Just Cause 2' }, 5: { name: 'My Textures' }, 25: { name: 'Performance' } };
+  state.persistent.categories.justcause2 = refreshed;
+  events['update-categories']('other');
+  await Promise.resolve();
+  assert.equal(Object.keys(refreshed).length, 3);
+  events['update-categories'](game.id);
+  await Promise.resolve();
+  assert.equal(refreshed[5].name, 'My Textures');
+  assert.equal(Object.values(refreshed).filter(c => c.name === 'Performance').length, 1);
   assert.deepEqual(await extract({ download: { game: [game.id], localPath: 'other-1.0.0-FOMOD-preview2.zip' } }), {});
   assert.equal((await installer[2]([], 'other')).supported, false);
   assert.equal((await installer[2]([], 'justcause2')).supported, true);
@@ -319,13 +341,12 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     await loaderFix.automaticFix();
     assert.equal(mods.loader.attributes.version, '9.7.4');
     assert.equal(mods.loader.attributes.author, 'ThirteenAG');
-    assert.equal(mods.loader.attributes.category, '2');
+    assert.equal(refreshed[mods.loader.attributes.category].name, 'Utilities');
     assert.equal(mods.loader.attributes.modSize, (await fs.stat(dll)).size);
     assert.equal(mods.loader.attributes.description, loaderFix.description.long);
     assert.equal(mods.loader.attributes.source, 'website');
     assert.equal(mods.loader.attributes.url, 'https://github.com/ThirteenAG/Ultimate-ASI-Loader');
     assert.equal(mods.loader.attributes.homepage, mods.loader.attributes.url);
-    state.persistent.categories = { justcause2: { '25': { name: 'Miscellaneous' } } };
     choice = 'Cancel';
     await patchFix.automaticFix();
     assert.equal(Object.keys(mods).length, 1);

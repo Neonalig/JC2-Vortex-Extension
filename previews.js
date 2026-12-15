@@ -1,27 +1,33 @@
 const { author } = require('./info.json');
+const { categoryId } = require('./categories');
 
 const mods = {
-  'JC2-Wingsuit': ['Wingsuit', 'Glide, dive and grapple in a wingsuit. Customize parachute momentum, rope swings and powered flight.'],
-  JC2IndependentTether: ['Independent Tether', 'Connect two anchors, retract the tether or release it without losing your own grapple.'],
-  JC2FallingControl: ['Falling Control', 'Set the speed at which Rico enters freefall and unlock full camera rotation during a fall.'],
-  JC2BugFixes: ['JC2 Bug Fixes', 'Fix crashes caused by invalid decal geometry, missing tree effects and expired weapon references.'],
+  'JC2-Wingsuit': ['Wingsuit', 'Movement', 'Glide, dive and grapple in a wingsuit. Customize parachute momentum, rope swings and powered flight.'],
+  JC2IndependentTether: ['Independent Tether', 'Grappling Hook', 'Connect two anchors, retract the tether or release it without losing your own grapple.'],
+  JC2FallingControl: ['Falling Control', 'Movement', 'Set the speed at which Rico enters freefall and unlock full camera rotation during a fall.'],
+  JC2BugFixes: ['JC2 Bug Fixes', 'Bug Fixes', 'Fix crashes caused by invalid decal geometry, missing tree effects and expired weapon references.'],
+  'JC2-Asset-Composition': ['JC2 Asset Composition', 'Frameworks', 'Merge controls and keyboard bindings from multiple mods at launch.'],
 };
 
 function metadata(id, version) {
-  const [name, summary] = mods[id];
+  const [name, category, summary] = mods[id];
   const controls = id === 'JC2-Wingsuit' || id === 'JC2IndependentTether';
   const description = summary + ' Requires a Win32 ASI loader.' +
     (controls ? ' Install JC2 Asset Composition for custom controls.' : '');
-  return { name, author, version, description };
+  return { name, author, version, description, category };
 }
 
-async function previewAttributes(input) {
+async function previewAttributes(input, state) {
   const download = input?.download;
   if (!download?.game?.includes('justcause2') || download.modInfo?.nexus || input.meta?.source === 'nexus') return {};
-  const match = /^([\w-]+)-(\d+\.\d+\.\d+)-FOMOD-preview2(?: \(\d+\))?\.zip$/i.exec(download.localPath);
+  if (/^JC2-Enhanced-Edition-Active-FOMOD(?: \(\d+\))?\.zip$/i.test(download.localPath)) {
+    return { category: categoryId(state, 'Overhauls') };
+  }
+  const match = /^([\w-]+)-(\d+\.\d+\.\d+)(-FOMOD-preview[23]|-standalone-preview)?(?: \(\d+\))?\.zip$/i.exec(download.localPath);
   if (!match || !Object.hasOwn(mods, match[1])) return {};
+  if (!match[3] && match[1] !== 'JC2-Asset-Composition') return {};
   const data = metadata(match[1], match[2]);
-  return { ...data, customFileName: data.name, category: '2', source: 'user-generated' };
+  return { ...data, customFileName: data.name, category: categoryId(state, data.category), source: 'user-generated' };
 }
 
 module.exports = { metadata, previewAttributes };

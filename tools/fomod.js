@@ -94,6 +94,7 @@ const mods = {
         'Skip updates for weapons the game has already released and let the game clean up the reference.',
         'Keep the original update routine. An expired reference can still cause a crash.'),
     ],
+    Diagnostics: [logging('fix status and recovery counts')],
   },
 };
 
@@ -123,7 +124,7 @@ function writePackage(dir, name, body, info) {
     '<Author>' + escapeXml(info.author) + '</Author>',
     '<Version>' + escapeXml(info.version) + '</Version>',
     '<Description>' + escapeXml(info.description) + '</Description>',
-    '<Groups><element>Miscellaneous</element></Groups>',
+    '<Groups><element>' + escapeXml(info.category) + '</element></Groups>',
   ] : [];
   fs.writeFileSync(path.join(folder, 'info.xml'),
     ['<fomod>', '<Name>' + escapeXml(name) + '</Name>', ...details, '</fomod>'].join('\n'));

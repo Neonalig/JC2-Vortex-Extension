@@ -3,6 +3,7 @@ const fs = require('fs').promises;
 const { prepare, hash, inspect } = require('./patch');
 const { scan } = require('./scan');
 const { loader } = require('./packages.json');
+const { categoryId } = require('./categories');
 
 const game = 'justcause2';
 const exe = 'JustCause2.exe';
@@ -52,9 +53,7 @@ function setupMods(api, { selectors, actions, util }) {
   const enabled = (p, mod) => p?.modState?.[mod.id]?.enabled;
 
   function metadata(kind, name, modSize) {
-    const categories = api.getState().persistent.categories?.[game] || {};
-    // JC2's Nexus category ID is available even before Vortex syncs the category list.
-    const category = Object.keys(categories).find(id => categories[id].name === 'Miscellaneous') ?? '2';
+    const category = categoryId(api.getState(), kind === 'patch' ? 'Performance' : 'Utilities');
     return {
       name, customFileName: name, category, modSize, jc2Setup: kind,
       description: descriptions[kind], installTime: new Date(),

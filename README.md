@@ -67,6 +67,20 @@ Keep the preview ZIP names intact for local Vortex metadata. Each package also i
 
 Install Asset Composition separately for Tether and Wingsuit. The framework owns compose.enabled. Disabling Wingsuit in the installer also omits its Controls manifest.
 
+## Categories
+
+The extension adds local JC2 categories on activation and after Nexus category retrieval. Matching names reuse existing categories. The extension leaves installed mods and other games alone.
+
+| New install | Category |
+| --- | --- |
+| JC2 Bug Fixes | Bug Fixes |
+| Wingsuit and Falling Control | Movement |
+| Independent Tether | Grappling Hook |
+| JC2 Asset Composition | Frameworks |
+| JC2 4 GB Patch | Performance |
+| Ultimate ASI Loader | Utilities |
+| Enhanced Edition Active FOMOD | Overhauls |
+
 ## Build
 
 Run build.ps1 with PowerShell 7. The offline build writes the support ZIP to releases/. The stylesheet targets the JC2 Nexus tile and thumbnail in Vortex 2.11 using the [Steam library capsule and app icon](https://steamdb.info/app/8190/info/). The game logo remains available as a fallback.

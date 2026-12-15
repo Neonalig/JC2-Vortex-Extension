@@ -4,6 +4,8 @@ const { plan, install } = require('./installer');
 const { scan } = require('./scan');
 const { restoreLegacy } = require('./patch');
 const { setupMods, descriptions } = require('./setup');
+const { ensureCategories } = require('./categories');
+const { previewAttributes } = require('./previews');
 const packages = require('./packages.json');
 
 const id = 'justcause2';
@@ -72,7 +74,7 @@ function main(context) {
 
   let managed;
   const refresh = () => api.events.emit('trigger-test-run', checkEvent);
-  context.registerAttributeExtractor(175, require('./previews').previewAttributes);
+  context.registerAttributeExtractor(175, input => previewAttributes(input, api.getState()));
   let pending;
   async function current() {
     const root = location();
@@ -169,8 +171,17 @@ function main(context) {
   context.registerAction('mod-icons', 95, 'settings', { pinned: false }, 'Check Setup', inspect, active);
   context.once(() => {
     managed = setupMods(api, { selectors, actions, util });
+    const addCategories = gameId => {
+      if (gameId === id) queueMicrotask(() => ensureCategories(api, actions));
+    };
+    api.events.on('update-categories', addCategories);
+    if (active()) addCategories(id);
     api.setStylesheet('justcause2-art', path.join(__dirname, 'jc2.scss'));
-    for (const event of ['startup', 'gamemode-activated', 'profile-did-change']) api.events.on(event, refresh);
+    api.events.on('gamemode-activated', gameId => {
+      addCategories(gameId);
+      refresh();
+    });
+    for (const event of ['startup', 'profile-did-change']) api.events.on(event, refresh);
     for (const event of ['did-deploy', 'did-purge']) {
       api.onAsync(event, async profileId => {
         if (selectors.profileById(api.getState(), profileId)?.gameId === id) refresh();

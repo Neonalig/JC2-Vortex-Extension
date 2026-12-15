@@ -16,10 +16,10 @@ try {
         if ($name -eq 'JC2ParachuteMomentumFix') { $name = 'JC2-Wingsuit' }
         New-Item -ItemType Directory -Force "$project/releases" | Out-Null
         node "$PSScriptRoot/tools/fomod.js" $project "$run/stage" "$run/package" $name $version
-        if ($name -eq 'JC2-Wingsuit') {
+        if ($name -in 'JC2-Wingsuit','JC2BugFixes') {
             Compress-Archive "$run/stage/*" -DestinationPath "$project/releases/$name-$version-standalone-preview.zip" -Force
         }
-        $zip = "$project/releases/$name-$version-FOMOD-preview2.zip"
+        $zip = "$project/releases/$name-$version-FOMOD-preview3.zip"
         Compress-Archive "$run/package/*" -DestinationPath $zip -Force
         & "$PSScriptRoot/tools/test-fomod.ps1" -Archive $zip
     }
