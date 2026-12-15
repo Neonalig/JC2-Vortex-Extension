@@ -78,7 +78,6 @@ test('current FOMODs keep their native wizard and preselect controls from deploy
   const state = { app: { appVersion: '2.12.0' } };
   const files = [
     ['JC2-Wingsuit-1.0.1-preview.zip', 'Wingsuit'],
-    ['JC2-Panau-Radio-0.1.1-preview.zip', 'Radio'],
     ['JC2IndependentTether-2.0.14-preview-17.zip', 'Tether Controls'],
   ];
   async function expectChoice(name) {
@@ -110,7 +109,8 @@ test('current FOMODs keep their native wizard and preselect controls from deploy
   await preselectControls(state, root, files[0][0], unchanged);
   assert.deepEqual(unchanged.choices, { type: 'fomod', options: [] });
   for (const archive of ['JC2-Wingsuit-1.0.0-preview.zip', 'JC2IndependentTether-2.0.13-preview.zip',
-    'JC2-Wingsuit-1.0.2-preview.zip', 'JC2IndependentTether-2.0.15-preview.zip', 'JC2FallingControl-1.0.0-preview.zip']) {
+    'JC2-Wingsuit-1.0.2-preview.zip', 'JC2IndependentTether-2.0.15-preview.zip', 'JC2FallingControl-1.0.0-preview.zip',
+    'JC2-Panau-Radio-0.1.2-preview.zip']) {
     const info = {};
     await preselectControls(state, root, archive, info);
     assert.equal(info.choices, undefined);

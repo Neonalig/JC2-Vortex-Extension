@@ -36,7 +36,7 @@ try {
             ($requiredFiles | Where-Object destination -Like '*.ini')) {
             throw "Expected a root $manualIni for manual installs and one required ASI in the FOMOD"
         }
-        $logging = if ($info.fomod.Version.EndsWith('-preview')) { '1' } else { '0' }
+        $logging = if ($info.fomod.Version.EndsWith('-preview') -and $manualIni -ne 'JC2PanauRadio.ini') { '1' } else { '0' }
         $logFlags = @{}
         $logGroups = $xml.SelectNodes('//group[@name="Diagnostic Logging"]')
         if ($logGroups.Count -ne 1) { throw 'Expected one Diagnostic Logging group' }

@@ -186,6 +186,7 @@ function build(project, stage, output, id, version) {
   const info = metadata(id, version);
   const title = info.name;
   const preview = version.endsWith('-preview');
+  const logging = preview && project !== 'Panau Radio';
   const contents = fs.readdirSync(stage, { recursive: true });
   const asi = contents.find(f => f.endsWith('.asi'));
   const ini = asi.replace(/\.asi$/, '.ini');
@@ -195,7 +196,7 @@ function build(project, stage, output, id, version) {
   assert(fs.existsSync(coverPath), 'Missing FOMOD cover: ' + coverPath);
   const cover = 'fomod\\cover.png';
   const template = configure(fs.readFileSync(path.join(stage, ini), 'utf8'), {
-    Logging: preview ? '1' : '0',
+    Logging: logging ? '1' : '0',
   });
   fs.cpSync(stage, output, { recursive: true });
   fs.writeFileSync(path.join(output, ini), template);
@@ -225,14 +226,11 @@ function build(project, stage, output, id, version) {
     return '<group name="' + escapeXml(name) + '" type="SelectExactlyOne"><plugins order="Explicit">' +
       plugins.join('\n') + '</plugins></group>';
   }
-  const pages = {
-    ...mods[project],
-    Diagnostics: [
-      toggle('Diagnostic Logging', 'Logging',
-        'Record diagnostic messages in the mod log.',
-        'Disable diagnostic logging.', null, preview),
-    ],
-  };
+  const diagnostics = toggle('Diagnostic Logging', 'Logging',
+    'Record diagnostic messages in the mod log.', 'Disable diagnostic logging.', null, logging);
+  const pages = project === 'Panau Radio'
+    ? { Radio: [...mods[project].Radio, diagnostics] }
+    : { ...mods[project], Diagnostics: [diagnostics] };
   const steps = Object.entries(pages).map(([page, groups]) =>
     '<installStep name="' + escapeXml(page) + '"><optionalFileGroups order="Explicit">' +
     groups.map(groupXml).join('\n') + '</optionalFileGroups></installStep>');
