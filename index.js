@@ -9,6 +9,32 @@ const id = 'justcause2';
 const notification = 'jc2-setup';
 const exe = 'JustCause2.exe';
 
+async function installLoader(api, stillActive) {
+  const { url, name, sha256 } = packages.loader;
+  const downloadId = await new Promise((resolve, reject) => {
+    const done = (err, key) => {
+      if (err?.name === 'AlreadyDownloaded' && err.downloadId) resolve(err.downloadId);
+      else if (err) reject(err);
+      else resolve(key);
+    };
+    if (!api.events.emit('start-download', [url], { game: id }, name, done, 'never', { allowInstall: false })) {
+      reject(new Error('Vortex download manager is unavailable.'));
+    }
+  });
+  if (!stillActive()) return;
+  const state = api.getState();
+  const download = state.persistent.downloads.files[downloadId];
+  if (!download?.localPath || download.state !== 'finished' || !download.game?.includes(id) ||
+      path.basename(download.localPath) !== download.localPath) {
+    throw new Error('Loader download incomplete. Check Vortex Downloads.');
+  }
+  const archive = path.join(selectors.downloadPathForGame(state, id), download.localPath);
+  if (hash(await require('fs').promises.readFile(archive)) !== sha256) {
+    throw new Error('Loader verification failed. Remove the archive from Downloads and retry.');
+  }
+  if (stillActive()) api.events.emit('start-install-download', downloadId);
+}
+
 async function installMod(api, files) {
   let groups;
   try {
@@ -74,7 +100,7 @@ function main(context) {
     }
     const buttons = [{ label: 'Close' }, { label: 'Open Dropzone' }];
     if (result.loader === 'Missing') buttons.push({ label: 'Install Loader' });
-    if (!result.composer) buttons.push({ label: 'Install Framework' });
+    if (!result.composer && result.needsFramework) buttons.push({ label: 'Find Framework' });
     if (result.patch === 'Stock') buttons.push({ label: 'Apply Patch' });
     if (result.patch === 'Patched (restorable)') buttons.push({ label: 'Restore Original' });
     const { action } = await api.showDialog('info', 'Just Cause 2 Setup', {
@@ -82,15 +108,9 @@ function main(context) {
     }, buttons);
     if (!active() || root !== location()) return;
     if (action === 'Open Dropzone') return util.opn(path.join(root, 'dropzone'));
-    if (action === 'Install Loader' || action === 'Install Framework') {
-      const pkg = packages[action === 'Install Loader' ? 'loader' : 'framework'];
-      const archive = path.join(__dirname, pkg.name);
-      if (hash(await require('fs').promises.readFile(archive)) !== pkg.sha256) {
-        throw new Error('Package verification failed: ' + pkg.name);
-      }
-      if (active() && root === location()) {
-        api.events.emit('start-install', archive, err => { if (err) error(err); });
-      }
+    if (action === 'Find Framework') return util.opn(packages.frameworkUrl);
+    if (action === 'Install Loader') {
+      return installLoader(api, () => active() && root === location());
     } else if (action === 'Apply Patch' || action === 'Restore Original') {
       const restore = action === 'Restore Original';
       const confirm = await api.showDialog('question', action, {
@@ -108,6 +128,7 @@ function main(context) {
   const refresh = () => check(false).catch(error);
   context.registerAction('mod-icons', 95, 'settings', { pinned: true }, 'Check Setup', inspect, active);
   context.once(() => {
+    api.setStylesheet('justcause2-art', path.join(__dirname, 'jc2.scss'));
     api.events.on('gamemode-activated', gameId => {
       if (gameId === id) return refresh();
       api.dismissNotification(notification);

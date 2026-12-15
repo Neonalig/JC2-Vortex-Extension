@@ -125,11 +125,11 @@ async function scan(root) {
   const report = [
     '4 GB patch: ' + patch,
     'ASI loader: ' + loader,
-    'Asset Composition: ' + (!composer ? 'Missing' : enabled ? 'Enabled' : 'Disabled'),
+    'Asset Composition: ' + (composer ? (enabled ? 'Enabled' : 'Disabled') : (manifests.length ? 'Missing' : 'Optional')),
     assets.size + ' loose assets, ' + count + ' ASI plugins, ' + manifests.length + ' manifests',
     '', ...(issues.length ? issues : ['No issues detected.']),
   ].join('\n');
-  return { report, issues, loader, composer, patch };
+  return { report, issues, loader, composer, needsFramework: manifests.length > 0, patch };
 }
 
 module.exports = { scan };

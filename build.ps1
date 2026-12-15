@@ -1,21 +1,16 @@
-param([string]$FrameworkZip = "$PSScriptRoot\..\Asset Composition\releases\JC2-Asset-Composition-0.3.0.zip")
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
-    $packages = Get-Content packages.json -Raw | ConvertFrom-Json
     $version = (Get-Content info.json -Raw | ConvertFrom-Json).version
     $stage = New-Item -ItemType Directory -Force "build/$([guid]::NewGuid())"
     New-Item -ItemType Directory -Force releases | Out-Null
-    if (!(Test-Path vendor/upstream.zip)) {
-        Invoke-WebRequest 'https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/download/v9.7.4/Ultimate-ASI-Loader.zip' -OutFile vendor/upstream.zip
+    Copy-Item index.js,installer.js,patch.js,scan.js,info.json,packages.json,gameart.jpg -Destination $stage
+    # Vortex prefers the Nexus tile and thumbnail over the local game logo.
+    $styles = foreach ($asset in @('tile','gameart'), @('thumbnail','icon')) {
+        $data = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PSScriptRoot/$($asset[1]).jpg"))
+        'img[src="https://images.nexusmods.com/images/games/v2/294/' + $asset[0] + '.jpg"] { content: url("data:image/jpeg;base64,' + $data + '"); }'
     }
-    function Copy-VerifiedPackage($source, $pkg) {
-        if ((Get-FileHash $source).Hash -ne $pkg.sha256) { throw "Unexpected SHA256 for $source" }
-        Copy-Item $source (Join-Path $stage $pkg.name)
-    }
-    Copy-VerifiedPackage vendor/upstream.zip $packages.loader
-    Copy-VerifiedPackage $FrameworkZip $packages.framework
-    Copy-Item index.js,installer.js,patch.js,scan.js,info.json,packages.json,gameart.jpg,vendor/LICENSE.txt -Destination $stage
+    Set-Content -Path "$stage/jc2.scss" -Value $styles -Encoding ascii
     $target = Join-Path $PSScriptRoot "releases/Just-Cause-2-Support-$version.zip"
     Compress-Archive -Path "$stage/*" -DestinationPath $target -Force
     Write-Output $target

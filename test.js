@@ -113,18 +113,44 @@ test('Steam executable round trip and backup protection', { skip: !process.env.J
 
 test('Vortex registration, installer, deployment and optional dependency flow', async t => {
   const dir = await fixture(t);
-  let game, installer, action, deploy, notice, archive;
+  let game, installer, action, deploy, notice, archive, sheet, opened, buttons;
+  const packages = require('./packages.json');
+  const record = { state: 'finished', localPath: packages.loader.name, game: ['justcause2'] };
+  let choice = 'Close';
+  let existing = false;
   const api = {
-    getState: () => ({}), onAsync: (_, f) => deploy = f,
-    events: { on() {}, emit: (name, zip) => { assert.equal(name, 'start-install'); archive = zip; } },
+    getState: () => ({ persistent: { downloads: { files: { downloaded: record } } } }),
+    onAsync: (_, f) => deploy = f,
+    setStylesheet: (_, file) => sheet = file,
+    events: { on() {}, emit: (name, ...args) => {
+      if (name === 'start-download') {
+        const [urls, info, file, done, mode, options] = args;
+        assert.deepEqual(urls, [packages.loader.url]);
+        assert.equal(info.game, game.id);
+        assert.equal(file, packages.loader.name);
+        assert.equal(mode, 'never');
+        assert.equal(options.allowInstall, false);
+        if (existing) done({ name: 'AlreadyDownloaded', downloadId: 'downloaded' });
+        else done(null, 'downloaded');
+      } else {
+        assert.equal(name, 'start-install-download');
+        archive = args[0];
+      }
+      return true;
+    } },
     sendNotification: n => notice = n, dismissNotification() {},
-    showDialog: async () => ({ action: 'Install Loader' }),
+    showDialog: async (_, title, body, actions) => {
+      buttons = actions.map(a => a.label);
+      assert.ok(buttons.includes(choice));
+      return { action: choice };
+    },
     showErrorNotification: (_, err) => { throw err; },
   };
   const mock = {
     log() {}, selectors: { activeGameId: () => game.id, discoveryByGame: () => ({ path: dir }),
-      profileById: (_, gameId) => ({ gameId }) },
-    util: { GameStoreHelper: { findByAppId: async app => ({ gamePath: app }) }, DataInvalid: Error },
+      downloadPathForGame: () => dir, profileById: (_, gameId) => ({ gameId }) },
+    util: { GameStoreHelper: { findByAppId: async app => ({ gamePath: app }) }, DataInvalid: Error,
+      UserCanceled: class extends Error {}, opn: url => opened = url },
   };
   const Module = require('module');
   const load = Module._load;
@@ -148,11 +174,36 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   assert.equal(notice, undefined);
   await deploy('justcause2');
   assert.ok(notice);
+  await action();
+  assert.ok(!buttons.includes('Find Framework'));
+  const mods = path.join(dir, 'JC2AssetComposition', 'mods');
+  await fs.mkdir(mods, { recursive: true });
+  await fs.writeFile(path.join(mods, 'example.jc2mod.json'), JSON.stringify({
+    version: 1, id: 'test.mod', contributions: [{ asset: 'gui/frontend.blz' }],
+  }));
+  choice = 'Find Framework';
+  await action();
+  assert.equal(opened, packages.frameworkUrl);
+  assert.equal(new URL(opened).hostname, 'www.nexusmods.com');
+  choice = 'Install Loader';
+  const zip = path.join(dir, record.localPath);
+  await fs.writeFile(zip, 'invalid');
+  await assert.rejects(action(), /verification failed/);
+  assert.equal(archive, undefined);
+  if (process.env.JC2_LOADER) {
+    await fs.copyFile(process.env.JC2_LOADER, zip);
+    for (existing of [false, true]) {
+      archive = undefined;
+      await action();
+      assert.equal(archive, 'downloaded');
+    }
+  }
   if (process.env.JC2_PACKAGE) {
-    await action();
-    assert.equal(path.basename(archive), require('./packages.json').loader.name);
-    api.showDialog = async () => ({ action: 'Install Framework' });
-    await action();
-    assert.equal(path.basename(archive), require('./packages.json').framework.name);
+    assert.equal((await fs.readdir(base)).some(n => /\.(zip|asi|dll|exe)$/i.test(n)), false);
+    const styles = await fs.readFile(sheet, 'ascii');
+    for (const [key, image] of [['tile', 'gameart.jpg'], ['thumbnail', 'icon.jpg']]) {
+      const line = styles.split('\n').find(s => s.includes('/294/' + key + '.jpg'));
+      assert.ok(line.includes((await fs.readFile(image)).toString('base64')));
+    }
   }
 });
