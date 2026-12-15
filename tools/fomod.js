@@ -58,7 +58,7 @@ const mods = {
         'Use V to release and B to retract when those keys are free.'),
       toggle('Cancel Reel', 'CancelReel',
         'Press Crouch (Left Ctrl by default) to cancel a grapple reel.',
-        'Disable the Cancel Reel action and prompt added by Independent Tether.', true),
+        'Disable the Cancel Reel action and prompt added by Independent Tether.', null),
     ],
   },
   'Parachute Momentum Fix': {
