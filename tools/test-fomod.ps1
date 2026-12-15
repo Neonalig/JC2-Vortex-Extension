@@ -32,15 +32,20 @@ try {
         $requiredPlugin = @($requiredFiles | Where-Object {
             $_.source -eq $plugins[0].Name -and $_.destination -eq $plugins[0].Name
         })
+        $hasOptions = $xml.SelectNodes('//group').Count -gt 0
+        $requiredIni = @($requiredFiles | Where-Object destination -Like '*.ini')
         if (!$zip.GetEntry($manualIni) -or $requiredPlugin.Count -ne 1 -or
-            ($requiredFiles | Where-Object destination -Like '*.ini')) {
+            ($hasOptions -and $requiredIni.Count) -or
+            (!$hasOptions -and ($requiredIni.Count -ne 1 -or $requiredIni[0].source -ne $manualIni -or $requiredIni[0].destination -ne $manualIni))) {
             throw "Expected a root $manualIni for manual installs and one required ASI in the FOMOD"
         }
-        $logging = if ($info.fomod.Version.EndsWith('-preview') -and $manualIni -ne 'JC2PanauRadio.ini') { '1' } else { '0' }
+        $preview = $info.fomod.Version.EndsWith('-preview')
+        $logging = if ($preview -and $manualIni -ne 'JC2PanauRadio.ini') { '1' } else { '0' }
         $logFlags = @{}
         $logGroups = $xml.SelectNodes('//group[@name="Diagnostic Logging"]')
-        if ($logGroups.Count -ne 1) { throw 'Expected one Diagnostic Logging group' }
-        foreach ($option in $logGroups[0].SelectNodes('plugins/plugin')) {
+        $expectedLogGroups = if ($preview) { 0 } else { 1 }
+        if ($logGroups.Count -ne $expectedLogGroups) { throw "Expected $expectedLogGroups Diagnostic Logging groups" }
+        foreach ($option in $xml.SelectNodes('//group[@name="Diagnostic Logging"]/plugins/plugin')) {
             if ($option.name -match '\(vanilla\)') { throw 'Diagnostic Logging is a mod setting' }
             $flag = $option.SelectSingleNode('conditionFlags/flag')
             $logFlagName = $flag.GetAttribute('name')
@@ -50,7 +55,7 @@ try {
                 default { throw "Unexpected logging choice $($option.name)" }
             }
         }
-        if ($logFlags.Count -ne 2 -or '0' -notin $logFlags.Values -or '1' -notin $logFlags.Values) {
+        if (!$preview -and ($logFlags.Count -ne 2 -or '0' -notin $logFlags.Values -or '1' -notin $logFlags.Values)) {
             throw 'Expected logging on and off choices'
         }
         $iniLogging = @{}
@@ -83,7 +88,7 @@ try {
     }
 
     $groups = $xml.SelectNodes('//group')
-    if (!$Unified -and !$groups.Count) {
+    if (!$groups.Count) {
         if (!$xml.SelectNodes('/config/requiredInstallFiles/*').Count) {
             throw 'Expected required assets'
         }
@@ -157,7 +162,8 @@ try {
             if ($inis[0].destination -ne $manualIni -or ($isDefault -and $inis[0].source -ne $manualIni)) {
                 throw "Unexpected INI mapping for $key"
             }
-            if ($iniLogging[$inis[0].source.Replace('\','/')] -ne $logFlags[$selected[$logFlagName]]) {
+            $expectedLogging = if ($preview) { $logging } else { $logFlags[$selected[$logFlagName]] }
+            if ($iniLogging[$inis[0].source.Replace('\','/')] -ne $expectedLogging) {
                 throw "Unexpected Logging selection for $key"
             }
         }

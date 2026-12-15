@@ -67,7 +67,7 @@ Vortex handles fomod/ModuleConfig.xml. Use paths relative to the game folder. Se
 
 Each ZIP supports Vortex and manual installation. For a manual install, extract the game files beside JustCause2.exe. The root INI has the recommended settings. You can skip the fomod folder.
 
-Run `build-fomods.ps1` with PowerShell 7.4, Node 22, CMake and MSVC Win32 to package the sibling ASI projects. Use `-Project Wingsuit` to build just one. Choose one configuration per run. `-Configuration Release` defaults Diagnostic Logging off. `-Configuration Debug` defaults it on for most mods. Panau Radio defaults it off in both builds and offers the choice on the Radio page. The root INI uses the build default for manual installations. Each ZIP appears in the corresponding `releases` folder. Reinstall in Vortex to change options. Manual edits to the deployed INI can be lost on reinstall.
+Run `build-fomods.ps1` with PowerShell 7.4, Node 22, CMake and MSVC Win32 to package sibling ASI projects. Use `-Project Wingsuit` to build just one. Choose one configuration per run. `-Configuration Release` offers Diagnostic Logging and defaults it off. `-Configuration Debug` sets logging in the preview INI. Most previews enable logging. Panau Radio defaults it off. Each ZIP appears in the corresponding `releases` folder. Reinstall in Vortex to change installer options.
 
 Set `VCPKG_ROOT` for Asset Composition. The framework ships as a plain ZIP. Asset-only mods and radio station packs use their own tools.
 

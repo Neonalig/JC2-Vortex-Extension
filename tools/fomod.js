@@ -228,9 +228,7 @@ function build(project, stage, output, id, version) {
   }
   const diagnostics = toggle('Diagnostic Logging', 'Logging',
     'Record diagnostic messages in the mod log.', 'Disable diagnostic logging.', null, logging);
-  const pages = project === 'Panau Radio'
-    ? { Radio: [...mods[project].Radio, diagnostics] }
-    : { ...mods[project], Diagnostics: [diagnostics] };
+  const pages = preview ? mods[project] : { ...mods[project], Diagnostics: [diagnostics] };
   const steps = Object.entries(pages).map(([page, groups]) =>
     '<installStep name="' + escapeXml(page) + '"><optionalFileGroups order="Explicit">' +
     groups.map(groupXml).join('\n') + '</optionalFileGroups></installStep>');
@@ -247,10 +245,12 @@ function build(project, stage, output, id, version) {
   if (project === 'Panau Radio') {
     required.push('PanauRadio\\icon-off.png');
   }
+  if (!steps.length) required.push(ini);
   writePackage(output, title,
     '<requiredInstallFiles>' + required.map(name => file(name)).join('') + '</requiredInstallFiles>\n' +
-    '<installSteps order="Explicit">' + steps.join('\n') + '</installSteps>\n' +
-    '<conditionalFileInstalls><patterns>' + patterns.join('\n') + '</patterns></conditionalFileInstalls>', info, cover);
+    (steps.length ? '<installSteps order="Explicit">' + steps.join('\n') + '</installSteps>\n' +
+    '<conditionalFileInstalls><patterns>' + patterns.join('\n') + '</patterns></conditionalFileInstalls>' : ''),
+    info, cover);
   console.log(title + ': ' + rows.length + ' combinations');
 }
 
