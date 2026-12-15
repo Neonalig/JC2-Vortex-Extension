@@ -200,6 +200,20 @@ test('framework owns the shared marker, disabled manifests require consent', asy
   }
 });
 
+test('nested Vortex folder markers are ignored while duplicate PDA files are reported', async t => {
+  const root = await fixture(t);
+  const folder = path.join(root, 'dropzone', 'MapTools');
+  const gui = path.join(folder, 'gui');
+  await fs.mkdir(gui, { recursive: true });
+  for (const dir of [folder, gui]) await fs.writeFile(path.join(dir, '__folder_managed_by_vortex'), '');
+  await fs.writeFile(path.join(gui, 'pda.blz'), '');
+  const first = await scan(root);
+  assert.doesNotMatch(first.report, /Duplicate override|__folder_managed_by_vortex/);
+  assert.match(first.report, /1 loose assets/);
+  await fs.writeFile(path.join(root, 'dropzone', 'PDA.blz'), '');
+  assert.match((await scan(root)).report, /Duplicate override: .*pda\.blz.*pda\.blz/i);
+});
+
 test('reports manual collisions, missing dependencies, duplicate IDs and shadowed edits', async t => {
   const dir = await fixture(t);
   for (const folder of ['dropzone/ui', 'dropzone/JC2AssetComposition-generated', 'JC2AssetComposition/mods']) {

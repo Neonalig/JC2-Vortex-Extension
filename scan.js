@@ -65,7 +65,8 @@ async function scan(root) {
       const name = entry.name.toLowerCase();
       const file = path.join(dir, entry.name);
       if (entry.isDirectory() && name !== 'jc2assetcomposition-generated') await walk(file);
-      if (!entry.isFile() || /^(separate_files\.(arc|tab)|desktop\.ini|thumbs\.db)$/.test(name)
+      if (!entry.isFile() || name === '__folder_managed_by_vortex'
+          || /^(separate_files\.(arc|tab)|desktop\.ini|thumbs\.db)$/.test(name)
           || /\.(disabled|vortex_backup)$/.test(name)) continue;
       if (!assets.has(name)) assets.set(name, []);
       assets.get(name).push(path.relative(root, file));
