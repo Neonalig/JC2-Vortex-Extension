@@ -67,7 +67,28 @@ Recommended choices match the standalone settings. Vanilla marks the original ga
 
 Keep the preview ZIP names intact for local Vortex metadata. Each package also includes the mod name, version, author and description in fomod/info.xml. Nexus downloads use listing metadata.
 
-Independent Tether and Wingsuit work standalone. Install Asset Composition separately for the Controls entries. With Just Cause 2 Support on Vortex 2.12 or later, a fresh install of either current preview preselects Asset Composition when the game folder has both the deployed ASI and `JC2AssetComposition/compose.enabled`. Otherwise it preselects Standalone. The choice stays editable. Deploy Asset Composition before installing either mod if you want the installer to detect it.
+Independent Tether and Wingsuit work standalone. Install Asset Composition separately for the Controls entries. The current previews preselect Asset Composition when both its ASI and `JC2AssetComposition/compose.enabled` are present. Otherwise they preselect Standalone. The choice stays editable.
+
+### Cross-mod dependencies
+
+Any JC2 FOMOD can use standard XML `fileDependency` checks when JC2 is the active game in Vortex. Use a deployed file's path relative to `JustCause2.exe`. For ASIs in the game root, `scripts` or `plugins`, the ASI filename alone also works. Deploy dependency mods before opening the installer. Files in staging alone count as missing.
+
+```xml
+<dependencyType>
+  <defaultType name="Optional"/>
+  <patterns>
+    <pattern>
+      <dependencies operator="And">
+        <fileDependency file="JC2Wingsuit.asi" state="Active"/>
+        <fileDependency file="dropzone\example.dds" state="Active"/>
+      </dependencies>
+      <type name="Recommended"/>
+    </pattern>
+  </patterns>
+</dependencyType>
+```
+
+Vortex's deployment manifest supplies the file paths for managed mods. The extension also checks manually installed ASIs in the loader folders and the Asset Composition marker. `Active` means the file is present in that inventory. `Missing` covers undeployed files. A dependency can target files from any mod by path.
 
 The builder uses each mod's artwork/cover.png as the installer image and on every option. The editable PSD stays in the source repo.
 

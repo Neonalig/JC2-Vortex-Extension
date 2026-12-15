@@ -51,12 +51,30 @@ try {
     $count = 1
     foreach ($group in $groups) {
         $options = $group.SelectNodes('plugins/plugin')
-        if ($group.type -ne 'SelectExactlyOne' -or $group.SelectNodes('plugins/plugin/typeDescriptor/type[@name="Recommended"]').Count -ne 1) {
+        $default = $group.SelectNodes('plugins/plugin[typeDescriptor/type/@name="Recommended" or typeDescriptor/dependencyType/defaultType/@name="Recommended"]')
+        $conditional = $group.SelectNodes('plugins/plugin/typeDescriptor/dependencyType')
+        if ($group.type -ne 'SelectExactlyOne' -or $default.Count -ne 1) {
             throw "Expected one default for $($group.name)"
+        }
+        if ($conditional.Count) {
+            $required = @('JC2AssetComposition.asi', 'JC2AssetComposition\compose.enabled')
+            if ($conditional.Count -ne 2 -or $options.Count -ne 2 -or
+                $group.SelectNodes('plugins/plugin/typeDescriptor/dependencyType/patterns/pattern/type[@name="Recommended"]').Count -ne 1) {
+                throw "Expected complementary controls options for $($group.name)"
+            }
+            foreach ($optionType in $conditional) {
+                $patterns = $optionType.SelectNodes('patterns/pattern')
+                $checks = $optionType.SelectNodes('patterns/pattern/dependencies/fileDependency')
+                if ($patterns.Count -ne 1 -or $patterns[0].dependencies.operator -ne 'And' -or
+                    $checks.Count -ne 2 -or ($checks | Where-Object state -NE 'Active') -or
+                    (Compare-Object $required @($checks | ForEach-Object file))) {
+                    throw "Invalid controls dependency in $($group.name)"
+                }
+            }
         }
         $count *= $options.Count
         foreach ($option in $options) {
-            $recommended = $option.typeDescriptor.type.name -eq 'Recommended'
+            $recommended = $null -ne $option.SelectSingleNode('typeDescriptor/type[@name="Recommended"] | typeDescriptor/dependencyType/patterns/pattern/type[@name="Recommended"]')
             if (!$option.description -or ($option.name.Contains('(recommended)') -ne $recommended)) {
                 throw "Check description and label for $($group.name) / $($option.name)"
             }
@@ -71,11 +89,11 @@ try {
         $key = $flags[0].GetAttribute('name')
         if ($choices.ContainsKey($key) -or $flags.Count -ne $options.Count) { throw "Invalid group $key" }
         $choices[$key] = @($flags | ForEach-Object { $_.InnerText })
-        $defaults[$key] = $group.SelectSingleNode('plugins/plugin[typeDescriptor/type/@name="Recommended"]/conditionFlags/flag').InnerText
+        $defaults[$key] = $default[0].SelectSingleNode('conditionFlags/flag').InnerText
     }
 
     $seen = @{}
-    foreach ($pattern in $xml.SelectNodes('//pattern')) {
+    foreach ($pattern in $xml.SelectNodes('/config/conditionalFileInstalls/patterns/pattern')) {
         $conditions = $pattern.SelectNodes('dependencies/flagDependency')
         $selected = @{}
         foreach ($condition in $conditions) {

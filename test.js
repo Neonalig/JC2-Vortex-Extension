@@ -5,6 +5,7 @@ const fs = require('fs').promises;
 const { plan, install, marker } = require('./installer');
 const { scan } = require('./scan');
 const { preselectControls } = require('./controls-install');
+const { dependencyReducer, deployedFiles } = require('./fomod-dependencies');
 const patch = require('./patch');
 const { headers, enable } = require('./pe');
 
@@ -52,7 +53,7 @@ test('current FOMODs keep their native wizard and preselect controls from deploy
   await preselectControls(state, root, files[0][0], unchanged);
   assert.deepEqual(unchanged.choices, { type: 'fomod', options: [] });
   for (const archive of ['JC2-Wingsuit-1.0.0-preview.zip', 'JC2IndependentTether-2.0.13-preview.zip',
-    'JC2FallingControl-1.0.0-preview.zip']) {
+    'JC2-Wingsuit-1.0.2-preview.zip', 'JC2IndependentTether-2.0.15-preview.zip', 'JC2FallingControl-1.0.0-preview.zip']) {
     const info = {};
     await preselectControls(state, root, archive, info);
     assert.equal(info.choices, undefined);
@@ -60,6 +61,42 @@ test('current FOMODs keep their native wizard and preselect controls from deploy
   const oldVortex = {};
   await preselectControls({ app: { appVersion: '2.11.0' } }, root, files[0][0], oldVortex);
   assert.equal(oldVortex.choices, undefined);
+});
+
+test('FOMOD dependencies include only present deployment files and loader-visible manual ASIs', async t => {
+  const root = await fixture(t);
+  for (const folder of ['scripts', 'JC2AssetComposition', 'dropzone/skins', 'dropzone/extra']) {
+    await fs.mkdir(path.join(root, folder), { recursive: true });
+  }
+  for (const file of [
+    'scripts/Radio.asi', 'JC2AssetComposition/compose.enabled', 'dropzone/skins/Sky.dds',
+    'dropzone/extra/Effects.ee', 'dropzone/Unmanaged.dds',
+  ]) await fs.writeFile(path.join(root, file), '');
+  const files = await deployedFiles(root, [
+    { files: [
+      { relPath: 'dropzone\\skins\\Sky.dds', source: 'sky' },
+      { relPath: 'dropzone/Deleted.dds', source: 'deleted' },
+      { relPath: '../elsewhere.asi', source: 'outside' },
+      { target: '../../outside', relPath: 'Elsewhere.asi', source: 'outside' },
+    ] },
+    { targetPath: path.join(root, 'dropzone'), files: [{ relPath: 'extra/Effects.ee', source: 'effects' }] },
+    { targetPath: path.resolve(root, '..'), files: [{ relPath: 'outside.asi', source: 'outside' }] },
+  ]);
+  assert.deepEqual(Object.keys(files).sort(), [
+    'dropzone/extra/effects.ee', 'dropzone/skins/sky.dds', 'dropzone\\extra\\effects.ee',
+    'dropzone\\skins\\sky.dds', 'jc2assetcomposition/compose.enabled', 'jc2assetcomposition\\compose.enabled',
+    'radio.asi', 'scripts/radio.asi', 'scripts\\radio.asi',
+  ].sort());
+  assert.equal(files['dropzone/skins/sky.dds'].modId, 'sky');
+  assert.equal(files['dropzone/extra/effects.ee'].isNative, true);
+  assert.equal(files['radio.asi'], files['scripts/radio.asi']);
+  const put = dependencyReducer.reducers.JC2_SET_FOMOD_FILES;
+  const bethesda = { 'fo4.esm': { isNative: true } };
+  const before = { pluginList: bethesda, pluginInfo: { example: true } };
+  const published = put(before, files);
+  assert.equal(published.pluginList['fo4.esm'], bethesda['fo4.esm']);
+  assert.equal(published.pluginList['radio.asi'], files['radio.asi']);
+  assert.deepEqual(put(published, {}), before);
 });
 
 test('wrapped and loose assets have identical conflict paths', () => {
@@ -227,12 +264,13 @@ test('different JC2 build requires the reviewed hash and a matching backup', { s
 
 test('Vortex registration, installer, deployment and optional dependency flow', async t => {
   const dir = await fixture(t);
-  let game, installer, action, sheet, opened, buttons, extract;
+  let game, installer, action, sheet, opened, buttons, extract, pluginReducer;
   const packages = require('./packages.json');
   const record = { state: 'finished', localPath: packages.loader.name, game: ['justcause2'] };
   const mods = {};
   const profile = { id: 'profile', gameId: 'justcause2', modState: {} };
-  const state = { persistent: { downloads: { files: { downloaded: record } }, mods: { justcause2: mods } } };
+  const state = { session: { plugins: { pluginList: {} } },
+    persistent: { downloads: { files: { downloaded: record } }, mods: { justcause2: mods } } };
   const events = {}, checks = {}, hooks = {};
   const staging = path.join(dir, 'stage');
   await fs.mkdir(staging);
@@ -253,7 +291,10 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   const api = {
     getState: () => state,
     onAsync: (name, f) => hooks[name] = f,
-    store: { dispatch: f => f() },
+    store: { dispatch: action => {
+      if (typeof action === 'function') action();
+      else state.session.plugins = pluginReducer.reducers[action.type](state.session.plugins, action.payload);
+    } },
     setStylesheet: (_, file) => sheet = file,
     events: { on: (event, f) => events[event] = f, emit: (name, ...args) => {
       const done = args.at(-1);
@@ -301,6 +342,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     }, setModAttribute: (_, id, key, value) => () => mods[id].attributes[key] = value,
       setModEnabled: (_, id, enabled) => () => profile.modState[id] = { enabled } },
     util: { DataInvalid: Error, ProcessCanceled: Error,
+      getManifest: async () => ({ targetPath: dir, files: [{ relPath: 'dropzone/radio.dds', source: 'radio' }] }),
       UserCanceled: class extends Error {}, opn: url => opened = url },
   };
   const Module = require('module');
@@ -312,6 +354,10 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   require(path.join(base, 'index.js')).default({
     api, registerGame: g => game = g, registerAction: (...args) => action = args[5],
     registerAttributeExtractor: (_, f) => extract = f,
+    registerReducer: (slice, reducer) => {
+      assert.deepEqual(slice, ['session', 'plugins']);
+      pluginReducer = reducer;
+    },
     registerTest: (key, event, callback) => checks[key] = callback,
     registerInstaller: (...args) => installer = args, once: f => f(),
   });
@@ -328,6 +374,14 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   const otherGame = {};
   await hooks['will-install-mod']('other', undefined, 'JC2-Wingsuit-1.0.1-preview', otherGame);
   assert.equal(otherGame.choices, undefined);
+  await fs.mkdir(path.join(dir, 'dropzone'), { recursive: true });
+  await fs.writeFile(path.join(dir, 'dropzone', 'radio.dds'), '');
+  const arbitraryInstaller = {};
+  await hooks['will-install-mod'](game.id, undefined, 'Other-JC2-Mod', arbitraryInstaller);
+  assert.equal(arbitraryInstaller.choices, undefined);
+  assert.equal(state.session.plugins.pluginList['dropzone/radio.dds'].modId, 'radio');
+  events['gamemode-activated']('other');
+  assert.equal(state.session.plugins.pluginList['dropzone/radio.dds'], undefined);
   await Promise.resolve();
   const categories = state.persistent.categories.justcause2;
   for (const name of ['Vehicles', 'Weapons', 'Models and Textures', 'Gameplay', 'Weather and Lighting']) {
@@ -382,12 +436,12 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     assert.equal((await installer[2]([config, 'Options/1.ini', 'mod.asi'], 'justcause2')).supported, false);
   }
   assert.equal((await installer[3](['mod/test.dds'])).instructions[0].destination, 'dropzone\\test.dds');
-  assert.equal(triggered, 1);
+  assert.equal(triggered, 2);
   events['gamemode-activated']('justcause2');
   await hooks['did-deploy']('other');
-  assert.equal(triggered, 2);
-  await hooks['did-deploy'](profile.id);
   assert.equal(triggered, 3);
+  await hooks['did-deploy'](profile.id);
+  assert.equal(triggered, 4);
   await action();
   assert.ok(!buttons.includes('Find Framework'));
   const manifests = path.join(dir, 'JC2AssetComposition', 'mods');

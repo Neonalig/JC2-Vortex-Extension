@@ -7,6 +7,7 @@ const { setupMods, descriptions } = require('./setup');
 const { ensureCategories } = require('./categories');
 const { previewAttributes } = require('./previews');
 const { preselectControls } = require('./controls-install');
+const { dependencyReducer, deployedFiles, update: updateFomodFiles } = require('./fomod-dependencies');
 const packages = require('./packages.json');
 
 const id = 'justcause2';
@@ -46,6 +47,7 @@ function main(context) {
   const { api } = context;
   const active = () => selectors.activeGameId(api.getState()) === id;
   const location = () => selectors.discoveryByGame(api.getState(), id)?.path;
+  context.registerReducer(['session', 'plugins'], dependencyReducer);
   const error = err => {
     if (!(err instanceof util.UserCanceled)) api.showErrorNotification('JC2 setup failed', err, { allowReport: false });
   };
@@ -172,11 +174,50 @@ function main(context) {
   context.registerAction('mod-icons', 95, 'settings', { pinned: false }, 'Check Setup', inspect, active);
   context.once(() => {
     managed = setupMods(api, { selectors, actions, util });
+    let deploymentGeneration = 0;
+    let pendingDependencies;
+    function clearDependencies() {
+      deploymentGeneration++;
+      pendingDependencies = undefined;
+      api.store.dispatch({ type: updateFomodFiles, payload: {} });
+    }
+
+    async function refreshDependencies() {
+      const root = location();
+      if (!root || !active()) return;
+      if (pendingDependencies?.root === root) return pendingDependencies.task;
+      const state = api.getState();
+      const generation = deploymentGeneration;
+      const types = new Set(['', ...Object.values(state.persistent.mods?.[id] ?? {}).map(mod => mod.type || '')]);
+      const task = Promise.all([...types].map(async type => {
+        try {
+          return await util.getManifest?.(api, type, id);
+        } catch (err) {
+          log('warn', 'Could not read JC2 deployment manifest for FOMOD dependencies', { type, error: err.message });
+        }
+      })).then(manifests => deployedFiles(root, manifests.filter(m => m && (!m.gameId || m.gameId === id))))
+        .then(files => {
+          if (!active() || root !== location()) return;
+          if (generation !== deploymentGeneration) return refreshDependencies();
+          api.store.dispatch({ type: updateFomodFiles, payload: files });
+        })
+        .finally(() => {
+          if (pendingDependencies?.task === task) pendingDependencies = undefined;
+        });
+      pendingDependencies = { root, task };
+      return task;
+    }
+
     api.onAsync('will-install-mod', async (gameId, archiveId, modId, info) => {
-      if (gameId !== id || (info?.profileId && info.profileId !== selectors.activeProfile(api.getState())?.id)) return;
+      const root = location();
+      if (gameId !== id || !root || !active() ||
+          (info?.profileId && info.profileId !== selectors.activeProfile(api.getState())?.id)) return;
+
+      await refreshDependencies();
+      if (!active() || root !== location()) return;
       const state = api.getState();
       const archive = state.persistent.downloads?.files?.[archiveId]?.localPath ?? modId;
-      await preselectControls(state, location(), archive, info);
+      await preselectControls(state, root, archive, info);
     });
     const addCategories = gameId => {
       if (gameId === id) queueMicrotask(() => ensureCategories(api, actions));
@@ -185,13 +226,19 @@ function main(context) {
     if (active()) addCategories(id);
     api.setStylesheet('justcause2-art', path.join(__dirname, 'jc2.scss'));
     api.events.on('gamemode-activated', gameId => {
+      clearDependencies();
       addCategories(gameId);
       refresh();
     });
+    api.events.on('profile-will-change', clearDependencies);
     for (const event of ['startup', 'profile-did-change']) api.events.on(event, refresh);
     for (const event of ['did-deploy', 'did-purge']) {
       api.onAsync(event, async profileId => {
-        if (selectors.profileById(api.getState(), profileId)?.gameId === id) refresh();
+        if (selectors.profileById(api.getState(), profileId)?.gameId === id) {
+          clearDependencies();
+          await refreshDependencies();
+          refresh();
+        }
       });
     }
     refresh();

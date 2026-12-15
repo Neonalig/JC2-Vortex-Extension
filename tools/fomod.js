@@ -9,7 +9,7 @@ function controls(composition, standalone) {
   return [controlsGroup, [
     [compositionChoice, composition, {}, false, true],
     [standaloneChoice, standalone, {}, false, false],
-  ], 'Asset Composition is installed separately.'];
+  ], 'Asset Composition is installed separately.', ['JC2AssetComposition.asi', 'JC2AssetComposition\\compose.enabled']];
 }
 
 function toggle(name, key, on, off, vanilla = false, recommended = true) {
@@ -150,6 +150,16 @@ function writePackage(dir, name, body, info, cover) {
 
 const file = (src, dest = src) => '<file source="' + src + '" destination="' + dest + '"/>';
 
+function typeDescriptor(first, dependencies) {
+  const type = first ? 'Recommended' : 'Optional';
+  if (!dependencies) return '<typeDescriptor><type name="' + type + '"/></typeDescriptor>';
+  const fallback = first ? 'Optional' : 'Recommended';
+  const checks = dependencies.map(name => '<fileDependency file="' + escapeXml(name) + '" state="Active"/>').join('');
+  return '<typeDescriptor><dependencyType><defaultType name="' + fallback + '"/><patterns><pattern>' +
+    '<dependencies operator="And">' + checks + '</dependencies><type name="' + type + '"/>' +
+    '</pattern></patterns></dependencyType></typeDescriptor>';
+}
+
 function build(project, stage, output, id, version) {
   const info = metadata(id, version);
   const title = info.name;
@@ -170,7 +180,7 @@ function build(project, stage, output, id, version) {
   }
   let rows = [{ conditions: '', changes: {}, installManifest: Boolean(manifest) }];
   let nextFlag = 0;
-  function groupXml([name, options, intro]) {
+  function groupXml([name, options, intro, dependencies]) {
     const i = nextFlag++;
     const comparison = intro && options.map(([label, note]) => label + ' - ' + note).join('\n');
     const plugins = options.map(([label, note, , vanilla], j) => {
@@ -179,7 +189,7 @@ function build(project, stage, output, id, version) {
       return '<plugin name="' + escapeXml(label + suffix) + '"><description>' + escapeXml(description) + '</description>' +
         '<image path="' + cover + '"/>' +
         '<conditionFlags><flag name="choice' + i + '">option' + j + '</flag></conditionFlags>' +
-        '<typeDescriptor><type name="' + (j ? 'Optional' : 'Recommended') + '"/></typeDescriptor></plugin>';
+        typeDescriptor(j === 0, dependencies) + '</plugin>';
     });
     rows = rows.flatMap(row => options.map(([, , changes, , installManifest], j) => ({
       conditions: row.conditions + '<flagDependency flag="choice' + i + '" value="option' + j + '"/>',

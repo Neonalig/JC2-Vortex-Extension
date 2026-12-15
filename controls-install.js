@@ -6,8 +6,8 @@ const controlsGroup = 'Controls Integration';
 const compositionChoice = 'Asset Composition';
 const standaloneChoice = 'Standalone';
 const installers = {
-  'jc2-wingsuit': { step: 'Wingsuit', version: [1, 0, 1] },
-  jc2independenttether: { step: 'Tether Controls', version: [2, 0, 14] },
+  'jc2-wingsuit': { step: 'Wingsuit', version: '1.0.1' },
+  jc2independenttether: { step: 'Tether Controls', version: '2.0.14' },
 };
 
 function atLeast(version, minimum) {
@@ -32,7 +32,7 @@ async function preselectControls(state, root, archiveName, info) {
     .exec(path.win32.basename(archiveName ?? '').replace(/\.zip$/i, ''));
   if (!match) return;
   const installer = installers[match[1].toLowerCase()];
-  if (!atLeast(match[2], installer.version)) return;
+  if (match[2] !== installer.version) return;
 
   const composition = await hasComposition(root);
   if (info.choices != null) return;
