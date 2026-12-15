@@ -22,12 +22,23 @@ function toggle(name, key, on, off, vanilla = false, recommended = true) {
 
 const mods = {
   'Grapple Aim Assist': {
-    Grapple: [
-      ['Snap Margin', [
-        ['JC3 Style', 'Scale the margin with the camera FOV and use a wider margin while moving quickly.', { SnapMode: 'JC3' }],
-        ['Fixed 1.5 Degrees', 'Use a narrow, constant margin when the crosshair moves past a fixed target.', { SnapMode: 'Fixed', SnapDegrees: '1.5' }],
-        ['Fixed 3 Degrees', 'Use a wider, constant margin when the crosshair moves past a fixed target.', { SnapMode: 'Fixed', SnapDegrees: '3.0' }],
-      ], 'Sets how far the crosshair can move from the previous grapple target.'],
+    'Snap Margins': [
+      ['General Margin', [
+        ['Normal', 'Use the JC3 margin.', { GeneralMargin: 'Normal' }],
+        ['Half', 'Halve the JC3 margin.', { GeneralMargin: 'Half' }],
+        ['Double', 'Double the JC3 margin.', { GeneralMargin: 'Double' }],
+      ], 'Sets the hold angle during ordinary aim and when Rico is moving quickly.'],
+      ['Flick Margin', [
+        ['Normal', 'Use the JC3 flick margin.', { FlickMargin: 'Normal' }],
+        ['Half', 'Halve the JC3 flick margin.', { FlickMargin: 'Half' }],
+        ['Double', 'Double the JC3 flick margin.', { FlickMargin: 'Double' }],
+        ['Off', 'Keep the general margin during quick camera turns.', { FlickMargin: 'Off' }],
+      ], 'A quick turn can widen the hold angle for up to one second.'],
+    ],
+    Targets: [
+      toggle('Fixed Geometry', 'Geometry', 'Retain walls, roofs and terrain.', 'Use stock aim on walls, roofs and terrain.'),
+      toggle('Grapple Objects', 'Objects', 'Retain destructibles and other grappleable objects.', 'Use stock aim on grappleable objects.'),
+      toggle('Vehicles', 'Vehicles', 'Retain grappleable vehicles as they move.', 'Use stock aim on vehicles.'),
     ],
   },
   'Independent Tether': {
