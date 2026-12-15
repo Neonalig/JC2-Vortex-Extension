@@ -407,11 +407,11 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     ['JC2-Wingsuit', '1.0.0', 'Wingsuit'],
     ['JC2-Parachute-Improvements', '3.0.0', 'Parachute Improvements'],
   ]) {
-    for (const suffix of ['-preview', '-FOMOD-preview', '-manual-preview']) {
+    for (const suffix of ['', '-preview', '-FOMOD-preview', '-manual-preview']) {
       const localPath = id + '-' + version + suffix + '.zip';
       const attrs = await extract({ download: { game: [game.id], localPath } });
       assert.equal(attrs.customFileName, name);
-      assert.equal(attrs.version, version);
+      assert.equal(attrs.version, suffix === '-preview' ? version + '-preview' : version);
       assert.equal(categories[attrs.category].name, 'Movement');
       assert.equal(/Asset Composition/.test(attrs.description), id === 'JC2-Wingsuit');
     }

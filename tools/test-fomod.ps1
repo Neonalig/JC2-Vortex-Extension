@@ -11,7 +11,8 @@ try {
     $info = [xml]::new()
     $info.Load($zip.GetEntry('fomod/info.xml').Open())
     if ($info.fomod.Name -ne $xml.config.moduleName -or !$info.fomod.Author -or !$info.fomod.Description -or
-        !$info.fomod.Version -or !(Split-Path $Archive -Leaf).Contains("-$($info.fomod.Version)-")) {
+        $info.fomod.Version -notmatch '^\d+\.\d+\.\d+(?:-preview)?$' -or
+        !(Split-Path $Archive -Leaf).EndsWith("-$($info.fomod.Version).zip")) {
         throw "Missing or inconsistent metadata in $Archive"
     }
     if ($Schema) {
@@ -30,9 +31,19 @@ try {
         if (!$zip.GetEntry($manualIni) -or $xml.SelectNodes('//requiredInstallFiles/file').Count -ne 1) {
             throw "Expected a root $manualIni for manual installs and one required ASI in the FOMOD"
         }
+        $logging = if ($info.fomod.Version.EndsWith('-preview')) { '1' } else { '0' }
         foreach ($entry in $zip.Entries | Where-Object FullName -Like '*.ini') {
             if ($entry.FullName -ne $manualIni -and $entry.FullName -notlike 'fomod/Options/*.ini') {
                 throw "Unexpected INI location $($entry.FullName)"
+            }
+            $reader = [IO.StreamReader]::new($entry.Open())
+            try {
+                $settings = [regex]::Matches($reader.ReadToEnd(), '(?m)^Logging=([^\r\n]*)')
+                if ($settings.Count -ne 1 -or $settings[0].Groups[1].Value -ne $logging) {
+                    throw "Expected Logging=$logging in $($entry.FullName)"
+                }
+            } finally {
+                $reader.Dispose()
             }
         }
     }

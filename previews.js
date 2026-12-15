@@ -26,8 +26,8 @@ async function previewAttributes(input, state) {
   }
   const match = /^([\w-]+)-(\d+\.\d+\.\d+)(-FOMOD-preview[23]?|-standalone-preview|-manual-preview|-preview)?(?: \(\d+\))?\.zip$/i.exec(download.localPath);
   if (!match || !Object.hasOwn(mods, match[1])) return {};
-  if (!match[3] && match[1] !== 'JC2-Asset-Composition') return {};
-  const data = metadata(match[1], match[2]);
+  const version = match[3]?.toLowerCase() === '-preview' ? match[2] + '-preview' : match[2];
+  const data = metadata(match[1], version);
   return { ...data, customFileName: data.name, category: categoryId(state, data.category), source: 'user-generated' };
 }
 

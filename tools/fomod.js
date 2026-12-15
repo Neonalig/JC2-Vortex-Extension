@@ -20,12 +20,6 @@ function toggle(name, key, on, off, vanilla = false, recommended = true) {
   return [name, [choice(recommended), choice(!recommended)]];
 }
 
-function logging(details) {
-  return toggle('Diagnostic Logging', 'Logging',
-    'Write ' + details + ' to a log beside JustCause2.exe. Use this when troubleshooting.',
-    'Skip the diagnostic log during normal play.', null, false);
-}
-
 const mods = {
   'Independent Tether': {
     'Tether Controls': [
@@ -43,7 +37,6 @@ const mods = {
       controls('Add Release Tether and Retract Tether to Key Mapping.',
         'Use V to release and B to retract when those keys are free.'),
     ],
-    Diagnostics: [logging('tether events and retraction details')],
   },
   'Parachute Momentum Fix': {
     Parachute: [
@@ -62,7 +55,6 @@ const mods = {
         'Show the Reel In prompt and let Reel In close the chute.',
         'Hide the Reel In prompt and disable the command while parachuting. You can still hold forward during a rope swing.', true),
     ],
-    Diagnostics: [logging('launch speeds and rope events')],
   },
   Wingsuit: {
     Wingsuit: [
@@ -73,7 +65,6 @@ const mods = {
       controls('Add the Wingsuit Controls page, saved bindings and the deploy HUD prompt.',
         'Use the default keyboard and mouse controls.'),
     ],
-    Diagnostics: [logging('flight and grapple diagnostics')],
   },
   'Falling Control': {
     Freefall: [
@@ -89,7 +80,6 @@ const mods = {
         'Orbit freely around Rico and smooth automatic turns. Diving and braking leave the camera pitch under your control.',
         'Keep the original camera limits, recentering and automatic pitch changes.'),
     ],
-    Diagnostics: [logging('freefall entry decisions and camera turns')],
   },
   'Mesh Crash Fix': {
     Rendering: [
@@ -108,7 +98,6 @@ const mods = {
         'Skip updates for weapons the game has already released and let the game clean up the reference.',
         'Keep the original update routine. An expired reference can still cause a crash.'),
     ],
-    Diagnostics: [logging('fix status and recovery counts')],
   },
 };
 
@@ -171,8 +160,11 @@ function build(project, stage, output, id, version) {
   const coverPath = path.join(project, 'artwork', 'cover.png');
   assert(fs.existsSync(coverPath), 'Missing FOMOD cover: ' + coverPath);
   const cover = 'fomod\\cover.png';
-  const template = fs.readFileSync(path.join(stage, ini), 'utf8');
+  const template = configure(fs.readFileSync(path.join(stage, ini), 'utf8'), {
+    Logging: version.endsWith('-preview') ? '1' : '0',
+  });
   fs.cpSync(stage, output, { recursive: true });
+  fs.writeFileSync(path.join(output, ini), template);
   fs.mkdirSync(path.join(output, 'fomod', 'Options'), { recursive: true });
   fs.copyFileSync(coverPath, path.join(output, 'fomod', 'cover.png'));
   if (contents.includes('INSTALL.md')) {

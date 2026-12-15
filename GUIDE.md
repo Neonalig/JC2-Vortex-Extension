@@ -59,13 +59,13 @@ For setup failures, include the JC2 setup check entries from vortex.log and the 
 
 Vortex handles fomod/ModuleConfig.xml. Use paths relative to the game folder. Set loose destinations to dropzone/ followed by the lowercase filename. The JC2 archive router does not run after a FOMOD selection.
 
-Each preview ZIP supports Vortex and manual installation. For a manual install, extract the game files beside JustCause2.exe. The root INI has the recommended settings. You can skip the fomod folder.
+Each ZIP supports Vortex and manual installation. For a manual install, extract the game files beside JustCause2.exe. The root INI has the recommended settings. You can skip the fomod folder.
 
-Run build-fomods.ps1 with PowerShell 7.4, Node 22, CMake and MSVC Win32 to build the sibling INI mods. Use `-Project Wingsuit` to build just one. Each ZIP appears in the corresponding releases folder. Reinstall in Vortex to change options. Manual edits to the deployed INI can be lost on reinstall.
+Run `build-fomods.ps1` with PowerShell 7.4, Node 22, CMake and MSVC Win32 to build the sibling INI mods. Use `-Project Wingsuit` to build just one. `-Configuration Release` is the default and packages diagnostics off. `-Configuration Debug` packages diagnostics on and adds `-preview` to the ZIP name and FOMOD version. Each ZIP appears in the corresponding `releases` folder. Reinstall in Vortex to change options. Manual edits to the deployed INI can be lost on reinstall.
 
 Recommended choices match the standalone settings. Vanilla marks the original game behaviour for that option. Parachute Improvements defaults to Glide Carry, Stock Pull and native Reel In. Wingsuit defaults to Standard flight with the booster off.
 
-Keep the preview ZIP names intact for local Vortex metadata. Each package also includes the mod name, version, author and description in fomod/info.xml. Nexus downloads use listing metadata.
+Keep the ZIP names intact for local Vortex metadata. Each package also includes the mod name, version, author and description in `fomod/info.xml`. Nexus downloads use listing metadata.
 
 Independent Tether and Wingsuit work standalone. Install Asset Composition separately for the Controls entries. The current previews preselect Asset Composition when both its ASI and `JC2AssetComposition/compose.enabled` are present. Otherwise they preselect Standalone. The choice stays editable.
 
