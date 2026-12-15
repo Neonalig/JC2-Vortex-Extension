@@ -1,0 +1,156 @@
+const path = require('path');
+const fs = require('fs').promises;
+const { prepare, hash, inspect } = require('./patch');
+const { scan } = require('./scan');
+const { loader } = require('./packages.json');
+
+const game = 'justcause2';
+const exe = 'JustCause2.exe';
+
+function request(api, event, ...args) {
+  return new Promise((resolve, reject) => {
+    const done = (err, value) => err ? reject(err) : resolve(value);
+    if (!api.events.emit(event, ...args, done)) reject(new Error('Missing Vortex event: ' + event));
+  });
+}
+
+async function download(api, selectors) {
+  const downloadId = await new Promise((resolve, reject) => {
+    const done = (err, key) => {
+      if (err?.name === 'AlreadyDownloaded' && err.downloadId) resolve(err.downloadId);
+      else if (err) reject(err);
+      else resolve(key);
+    };
+    if (!api.events.emit('start-download', [loader.url], { game }, loader.name, done, 'never', { allowInstall: false })) {
+      reject(new Error('Vortex download manager is unavailable.'));
+    }
+  });
+  const state = api.getState();
+  const record = state.persistent.downloads.files[downloadId];
+  if (!record?.localPath || record.state !== 'finished' || !record.game?.includes(game) ||
+      path.basename(record.localPath) !== record.localPath) {
+    throw new Error('Loader download incomplete. Check Vortex Downloads.');
+  }
+  const archive = path.join(selectors.downloadPathForGame(state, game), record.localPath);
+  if (hash(await fs.readFile(archive)) !== loader.sha256) {
+    throw new Error('Loader verification failed. Remove the archive from Downloads and retry.');
+  }
+  return downloadId;
+}
+
+function setupMods(api, { selectors, actions, util }) {
+  const mods = () => Object.values(api.getState().persistent.mods?.[game] || {});
+  const profile = () => selectors.activeProfile(api.getState());
+  const location = () => selectors.discoveryByGame(api.getState(), game)?.path;
+  const staged = mod => path.join(selectors.installPathForGame(api.getState(), game), mod.installationPath);
+  const existing = kind => mods().find(mod => mod.attributes?.jc2Setup === kind);
+  const enabled = (p, mod) => p?.modState?.[mod.id]?.enabled;
+
+  async function validatePatch(mod, root) {
+    const { jc2Original, jc2Patched } = mod.attributes;
+    const current = hash(await fs.readFile(path.join(root, exe)));
+    const expected = current === jc2Original || (current === jc2Patched &&
+      hash(await fs.readFile(path.join(root, exe + '.vortex_backup'))) === jc2Original);
+    if (!expected || hash(await fs.readFile(path.join(staged(mod), exe))) !== jc2Patched) {
+      throw new Error('JustCause2.exe changed. Remove the old JC2 4 GB Patch and run Check Setup again.');
+    }
+  }
+
+  async function guard(p, singleId) {
+    if (p?.gameId !== game) return;
+    for (const mod of mods()) {
+      if (mod.attributes?.jc2Setup !== 'patch' || !(singleId ? mod.id === singleId : enabled(p, mod))) continue;
+      try {
+        await validatePatch(mod, location());
+      } catch (err) {
+        api.store.dispatch(actions.setModEnabled(p.id, mod.id, false));
+        api.showErrorNotification('JC2 patch disabled', err, { allowReport: false });
+        throw new util.ProcessCanceled(err.message);
+      }
+    }
+  }
+
+  api.onAsync('will-deploy', pid => guard(selectors.profileById(api.getState(), pid)));
+  api.onAsync('will-deploy-single-mod', async (gameId, modId, enable) => {
+    if (gameId === game && enable !== false) await guard(profile(), modId);
+  });
+
+  async function install(kind, root, result) {
+    const p = profile();
+    const ensureActive = () => {
+      if (p?.gameId !== game || profile()?.id !== p.id || root !== location()) throw new util.UserCanceled();
+    };
+    ensureActive();
+    let mod = existing(kind);
+    if (kind === 'patch') {
+      const current = await inspect(root);
+      if (current.patch !== 'Available' || result.digest !== current.digest) throw new Error('Run Check Setup again.');
+      if (!mod) {
+        const data = await prepare(root, current.digest);
+        ensureActive();
+        const id = 'jc2-4gb-' + current.digest.slice(0, 16);
+        if (mods().some(m => m.id === id)) throw new Error('The patch staging path is already used.');
+        mod = {
+          id, type: '', state: 'installed', installationPath: id,
+          attributes: {
+            name: 'JC2 4 GB Patch', customFileName: 'JC2 4 GB Patch', installTime: new Date(),
+            version: current.build ? '1.0.0.2' : 'Local', variant: current.build || current.digest.slice(0, 12),
+            jc2Setup: kind, jc2Original: current.digest, jc2Patched: hash(data),
+          },
+        };
+        const dir = staged(mod);
+        await fs.mkdir(dir);
+        try {
+          await fs.writeFile(path.join(dir, exe), data, { flag: 'wx' });
+          ensureActive();
+          await request(api, 'create-mod', game, mod);
+        } catch (err) {
+          if (!mods().some(m => m.id === id)) {
+            await fs.rm(path.join(dir, exe), { force: true });
+            await fs.rmdir(dir);
+          }
+          throw err;
+        }
+      }
+      await validatePatch(mod, root);
+    } else {
+      if (!mod) {
+        const archive = await download(api, selectors);
+        ensureActive();
+        const installed = mods().find(m => m.archiveId === archive);
+        const modId = installed?.id || await request(api, 'start-install-download', archive,
+          { allowAutoEnable: false, profileId: p.id });
+        mod = mods().find(m => m.id === modId);
+        if (!mod) throw new Error('Vortex did not install the loader.');
+      }
+      if (hash(await fs.readFile(path.join(staged(mod), 'dinput8.dll'))) !== loader.dllSha256) {
+        throw new Error('The installed loader does not match the verified release.');
+      }
+      ensureActive();
+      if ((await scan(root)).loader !== 'Missing') throw new Error('The loader changed. Run Check Setup again.');
+      const attributes = {
+        jc2Setup: kind, customFileName: 'Ultimate ASI Loader', author: 'ThirteenAG',
+        version: loader.version, variant: 'Win32', homepage: 'https://github.com/ThirteenAG/Ultimate-ASI-Loader',
+      };
+      for (const [key, value] of Object.entries(attributes)) {
+        api.store.dispatch(actions.setModAttribute(game, mod.id, key, value));
+      }
+    }
+    ensureActive();
+    if (!enabled(profile(), mod)) api.store.dispatch(actions.setModEnabled(p.id, mod.id, true));
+    await request(api, 'deploy-mods');
+    ensureActive();
+    if (kind === 'patch') {
+      const backup = await fs.readFile(path.join(root, exe + '.vortex_backup'));
+      if (hash(backup) !== mod.attributes.jc2Original) throw new Error('Check the Vortex executable backup.');
+    }
+    const output = await fs.readFile(path.join(root, kind === 'patch' ? exe : 'dinput8.dll'));
+    if (hash(output) !== (kind === 'patch' ? mod.attributes.jc2Patched : loader.dllSha256)) {
+      throw new Error('Check the deployed files and Vortex conflict rules.');
+    }
+  }
+
+  return { existing, install };
+}
+
+module.exports = { setupMods };

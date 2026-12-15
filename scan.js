@@ -104,14 +104,14 @@ async function scan(root) {
   let loader = 'Missing';
   if (files.includes('dinput8.dll')) {
     const dll = await fs.readFile(path.join(root, 'dinput8.dll'));
-    loader = hash(dll) === 'd5a059aa467a7a7127c8f6169f79fa63ff0f55986ee9eb2fd9a281bebf2aa2e6'
-      ? 'Ultimate ASI Loader 9.7.4' : 'Existing dinput8.dll (unverified)';
+    const pkg = require('./packages.json').loader;
+    loader = hash(dll) === pkg.dllSha256
+      ? 'Ultimate ASI Loader ' + pkg.version : 'Existing dinput8.dll (unverified)';
   } else if (files.some(n => /^(version|dsound|winmm|xinput1_3|xinput9_1_0)\.dll$/.test(n))) {
     loader = 'Possible alternate loader';
   }
-  if (count || manifests.length) {
-    if (loader === 'Missing') issues.push('Install the Win32 ASI loader.');
-    else if (!loader.startsWith('Ultimate')) issues.push('Verify the existing loader supports Win32 InitializeASI.');
+  if ((count || manifests.length) && loader !== 'Missing' && !loader.startsWith('Ultimate')) {
+    issues.push('Verify the existing loader supports Win32 InitializeASI.');
   }
   if (manifests.length && !composer) issues.push('Install JC2 Asset Composition for the deployed manifests.');
   if (manifests.length && composer && !enabled) issues.push('Composition disabled. Check JC2AssetComposition/compose.enabled.');
@@ -120,9 +120,11 @@ async function scan(root) {
   }
   await checkArchives(root, issues);
   const { patch, digest, build } = await inspect(root);
-  if (patch === 'Available' && build) issues.push('4 GB patch available.');
   if (patch === 'Unsupported executable') issues.push('Unsupported executable. Patching is disabled.');
   if (count && !build?.startsWith('Steam')) issues.push('Check ASI compatibility. The JC2 plugins were tested on Steam 1.0.0.2.');
+  const diagnostics = issues.slice();
+  if (loader === 'Missing') issues.push('Install the Win32 ASI loader.');
+  if (patch === 'Available') issues.push('4 GB patch available.');
   const report = [
     'Executable: ' + (build || 'Unrecognized build'),
     '4 GB patch: ' + patch,
@@ -131,7 +133,7 @@ async function scan(root) {
     assets.size + ' loose assets, ' + count + ' ASI plugins, ' + manifests.length + ' manifests',
     '', ...(issues.length ? issues : ['No issues detected.']),
   ].join('\n');
-  return { report, issues, loader, composer, needsFramework: manifests.length > 0, patch, build, digest };
+  return { report, issues, diagnostics, loader, composer, needsFramework: manifests.length > 0, patch, build, digest };
 }
 
 module.exports = { scan };

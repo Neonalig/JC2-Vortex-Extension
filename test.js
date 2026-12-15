@@ -75,7 +75,7 @@ test('reports manual collisions, missing dependencies, duplicate IDs and shadowe
     assert.ok(report.includes(term));
   }
   assert.doesNotMatch(report, /generated/);
-  await assert.rejects(patch.change(dir, false));
+  await assert.rejects(patch.prepare(dir, false));
   assert.deepEqual(await fs.readFile(path.join(dir, 'JustCause2.exe'), 'utf8'), 'unknown');
 });
 
@@ -117,15 +117,16 @@ test('Steam executable round trip and backup protection', { skip: !process.env.J
   await fs.copyFile(process.env.JC2_STOCK, exe);
   const stock = await patch.inspect(dir);
   assert.equal(stock.patch, 'Available');
-  await patch.change(dir, false, stock.digest);
-  const patched = await patch.inspect(dir);
-  assert.equal(patched.digest, 'c97a90372d62a2e099fff0ea9e852308cffc4f4b26bc62b252d9faefbebaf0e5');
-  assert.equal(patched.patch, 'Patched (restorable)');
-  await assert.rejects(patch.change(dir, false, patched.digest));
-  await patch.change(dir, true, patched.digest);
+  const staged = await patch.prepare(dir, stock.digest);
   assert.deepEqual(await patch.inspect(dir), stock);
-  await fs.writeFile(path.join(dir, patch.backupName), 'different');
-  await assert.rejects(patch.change(dir, false, stock.digest), /Invalid original/);
+  await fs.copyFile(exe, exe + '.Backup');
+  await fs.writeFile(exe, staged);
+  const patched = await patch.inspect(dir);
+  assert.ok(['c97a90372d62a2e099fff0ea9e852308cffc4f4b26bc62b252d9faefbebaf0e5',
+    '205806a00d6ef79cc7542cfdc3a48b14a45f7c3d225c55ce158b927952ff3cb4'].includes(patched.digest));
+  assert.equal(patched.patch, 'Patched (restorable)');
+  await assert.rejects(patch.prepare(dir, patched.digest));
+  await patch.restoreLegacy(dir, patched.digest);
   assert.deepEqual(await patch.inspect(dir), stock);
 });
 
@@ -154,49 +155,77 @@ test('different JC2 build requires the reviewed hash and a matching backup', { s
   const before = await patch.inspect(dir);
   assert.equal(before.build, undefined);
   assert.equal(before.patch, 'Available');
-  await assert.rejects(patch.change(dir, false, patch.hash(data)));
-  await patch.change(dir, false, before.digest);
+  await assert.rejects(patch.prepare(dir, patch.hash(data)));
+  await fs.writeFile(exe + '.Backup', variant);
+  await fs.writeFile(exe, await patch.prepare(dir, before.digest));
   const after = await patch.inspect(dir);
   assert.equal(after.patch, 'Patched (restorable)');
-  const backup = path.join(dir, patch.backupName + '-' + after.digest);
-  await fs.rename(backup, exe + '.Backup');
-  assert.equal((await patch.inspect(dir)).patch, 'Patched (restorable)');
   await fs.writeFile(exe + '.Backup', data);
   assert.equal((await patch.inspect(dir)).patch, 'Already enabled');
-  await assert.rejects(patch.change(dir, true, after.digest));
+  await assert.rejects(patch.restoreLegacy(dir, after.digest));
   await fs.writeFile(exe + '.Backup', variant);
-  await patch.change(dir, true, after.digest);
+  await patch.restoreLegacy(dir, after.digest);
   assert.ok(variant.equals(await fs.readFile(exe)));
 });
 
 test('Vortex registration, installer, deployment and optional dependency flow', async t => {
   const dir = await fixture(t);
-  let game, installer, action, deploy, notice, archive, sheet, opened, buttons;
+  let game, installer, action, sheet, opened, buttons;
   const packages = require('./packages.json');
   const record = { state: 'finished', localPath: packages.loader.name, game: ['justcause2'] };
-  let choice = 'Close';
-  let existing = false;
+  const mods = {};
+  const profile = { id: 'profile', gameId: 'justcause2', modState: {} };
+  const state = { persistent: { downloads: { files: { downloaded: record } }, mods: { justcause2: mods } } };
+  const events = {}, checks = {}, hooks = {};
+  const staging = path.join(dir, 'stage');
+  await fs.mkdir(staging);
+  const exe = path.join(dir, 'JustCause2.exe');
+  const dll = path.join(dir, 'dinput8.dll');
+  const backup = exe + '.vortex_backup';
+  let choice = 'Close', existing = false, triggered = 0;
+  async function deploy() {
+    await hooks['will-deploy'](profile.id);
+    for (const mod of Object.values(mods)) {
+      if (!profile.modState[mod.id]?.enabled) continue;
+      const target = mod.attributes.jc2Setup === 'patch' ? exe : dll;
+      if (target === exe && !(await fs.stat(backup).catch(() => false))) await fs.rename(exe, backup);
+      await fs.copyFile(path.join(staging, mod.id, path.basename(target)), target);
+    }
+    await hooks['did-deploy'](profile.id);
+  }
   const api = {
-    getState: () => ({ persistent: { downloads: { files: { downloaded: record } } } }),
-    onAsync: (_, f) => deploy = f,
+    getState: () => state,
+    onAsync: (name, f) => hooks[name] = f,
+    store: { dispatch: f => f() },
     setStylesheet: (_, file) => sheet = file,
-    events: { on() {}, emit: (name, ...args) => {
-      if (name === 'start-download') {
-        const [urls, info, file, done, mode, options] = args;
+    events: { on: (event, f) => events[event] = f, emit: (name, ...args) => {
+      const done = args.at(-1);
+      if (name === 'trigger-test-run') {
+        assert.equal(args[0], 'jc2-setup-check');
+        triggered++;
+      } else if (name === 'start-download') {
+        const [urls, info, file, callback, mode, options] = args;
         assert.deepEqual(urls, [packages.loader.url]);
         assert.equal(info.game, game.id);
         assert.equal(file, packages.loader.name);
         assert.equal(mode, 'never');
         assert.equal(options.allowInstall, false);
-        if (existing) done({ name: 'AlreadyDownloaded', downloadId: 'downloaded' });
-        else done(null, 'downloaded');
+        if (existing) callback({ name: 'AlreadyDownloaded', downloadId: 'downloaded' });
+        else callback(null, 'downloaded');
+      } else if (name === 'start-install-download') {
+        assert.equal(args[0], 'downloaded');
+        mods.loader = { id: 'loader', installationPath: 'loader', attributes: {}, archiveId: args[0] };
+        fs.mkdir(path.join(staging, 'loader')).then(() =>
+          fs.copyFile(process.env.JC2_DLL, path.join(staging, 'loader/dinput8.dll'))).then(() => done(null, 'loader'), done);
+      } else if (name === 'create-mod') {
+        mods[args[1].id] = args[1];
+        done(null);
       } else {
-        assert.equal(name, 'start-install-download');
-        archive = args[0];
+        assert.equal(name, 'deploy-mods');
+        deploy().then(() => done(null), done);
       }
       return true;
     } },
-    sendNotification: n => notice = n, dismissNotification() {},
     showDialog: async (_, title, body, actions) => {
       buttons = actions.map(a => a.label);
       assert.ok(buttons.includes(choice));
@@ -206,8 +235,11 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   };
   const mock = {
     log() {}, selectors: { activeGameId: () => game.id, discoveryByGame: () => ({ path: dir }),
-      downloadPathForGame: () => dir, profileById: (_, gameId) => ({ gameId }) },
-    util: { DataInvalid: Error,
+      installPathForGame: () => staging, activeProfile: () => profile, downloadPathForGame: () => dir,
+      profileById: (_, pid) => pid === profile.id ? profile : undefined },
+    actions: { setModAttribute: (_, id, key, value) => () => mods[id].attributes[key] = value,
+      setModEnabled: (_, id, enabled) => () => profile.modState[id] = { enabled } },
+    util: { DataInvalid: Error, ProcessCanceled: Error,
       UserCanceled: class extends Error {}, opn: url => opened = url },
   };
   const Module = require('module');
@@ -218,6 +250,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   const base = path.resolve(process.env.JC2_PACKAGE || '.');
   require(path.join(base, 'index.js')).default({
     api, registerGame: g => game = g, registerAction: (...args) => action = args[5],
+    registerTest: (key, event, callback) => checks[key] = callback,
     registerInstaller: (...args) => installer = args, once: f => f(),
   });
   assert.equal(game.queryArgs.steam[0].id, '8190');
@@ -232,15 +265,17 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     assert.equal((await installer[2]([config, 'Options/1.ini', 'mod.asi'], 'justcause2')).supported, false);
   }
   assert.equal((await installer[3](['mod/test.dds'])).instructions[0].destination, 'dropzone\\test.dds');
-  await deploy('other');
-  assert.equal(notice, undefined);
-  await deploy('justcause2');
-  assert.ok(notice);
+  assert.equal(triggered, 1);
+  events['gamemode-activated']('justcause2');
+  await hooks['did-deploy']('other');
+  assert.equal(triggered, 2);
+  await hooks['did-deploy'](profile.id);
+  assert.equal(triggered, 3);
   await action();
   assert.ok(!buttons.includes('Find Framework'));
-  const mods = path.join(dir, 'JC2AssetComposition', 'mods');
-  await fs.mkdir(mods, { recursive: true });
-  await fs.writeFile(path.join(mods, 'example.jc2mod.json'), JSON.stringify({
+  const manifests = path.join(dir, 'JC2AssetComposition', 'mods');
+  await fs.mkdir(manifests, { recursive: true });
+  await fs.writeFile(path.join(manifests, 'example.jc2mod.json'), JSON.stringify({
     version: 1, id: 'test.mod', contributions: [{ asset: 'gui/frontend.blz' }],
   }));
   choice = 'Find Framework';
@@ -251,14 +286,40 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   const zip = path.join(dir, record.localPath);
   await fs.writeFile(zip, 'invalid');
   await assert.rejects(action(), /verification failed/);
-  assert.equal(archive, undefined);
-  if (process.env.JC2_LOADER) {
+  assert.deepEqual(mods, {});
+  if (process.env.JC2_LOADER && process.env.JC2_DLL && process.env.JC2_STOCK) {
+    await fs.copyFile(process.env.JC2_STOCK, exe);
+    const stock = await fs.readFile(exe);
     await fs.copyFile(process.env.JC2_LOADER, zip);
-    for (existing of [false, true]) {
-      archive = undefined;
-      await action();
-      assert.equal(archive, 'downloaded');
-    }
+    const loaderFix = await checks['justcause2-loader']();
+    const patchFix = await checks['justcause2-patch']();
+    existing = true;
+    await loaderFix.automaticFix();
+    assert.equal(mods.loader.attributes.version, '9.7.4');
+    assert.equal(mods.loader.attributes.author, 'ThirteenAG');
+    choice = 'Cancel';
+    await patchFix.automaticFix();
+    assert.equal(Object.keys(mods).length, 1);
+    choice = 'Apply Patch';
+    await patchFix.automaticFix();
+    assert.equal(Object.keys(mods).length, 2);
+    assert.equal((await patch.inspect(dir)).patch, 'Enabled via Vortex');
+    const output = await fs.readFile(exe);
+    assert.ok(output.equals(enable(stock)));
+    assert.ok((await fs.readFile(backup)).equals(stock));
+    await assert.rejects(patch.restoreLegacy(dir, patch.hash(output)));
+    await fs.unlink(dll);
+    await fs.rename(backup, exe);
+    await hooks['did-purge'](profile.id);
+    assert.ok(stock.equals(await fs.readFile(exe)));
+    assert.equal(await checks['justcause2-patch'](), undefined);
+    assert.equal(await checks['justcause2-loader'](), undefined);
+    await deploy();
+    assert.ok(output.equals(await fs.readFile(exe)));
+    assert.equal(patch.hash(await fs.readFile(dll)), packages.loader.dllSha256);
+    await fs.writeFile(exe, 'changed build');
+    await assert.rejects(deploy(), /changed/);
+    assert.equal(await fs.readFile(exe, 'utf8'), 'changed build');
   }
   if (process.env.JC2_PACKAGE) {
     assert.equal((await fs.readdir(base)).some(n => /\.(zip|asi|dll|exe)$/i.test(n)), false);

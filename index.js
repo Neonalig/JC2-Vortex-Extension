@@ -1,39 +1,14 @@
-const { fs, selectors, util, log } = require('vortex-api');
+const { fs, selectors, util, log, actions } = require('vortex-api');
 const path = require('path');
 const { plan, install } = require('./installer');
 const { scan } = require('./scan');
-const { change, hash } = require('./patch');
+const { restoreLegacy } = require('./patch');
+const { setupMods } = require('./setup');
 const packages = require('./packages.json');
 
 const id = 'justcause2';
-const notification = 'jc2-setup';
 const exe = 'JustCause2.exe';
-
-async function installLoader(api, stillActive) {
-  const { url, name, sha256 } = packages.loader;
-  const downloadId = await new Promise((resolve, reject) => {
-    const done = (err, key) => {
-      if (err?.name === 'AlreadyDownloaded' && err.downloadId) resolve(err.downloadId);
-      else if (err) reject(err);
-      else resolve(key);
-    };
-    if (!api.events.emit('start-download', [url], { game: id }, name, done, 'never', { allowInstall: false })) {
-      reject(new Error('Vortex download manager is unavailable.'));
-    }
-  });
-  if (!stillActive()) return;
-  const state = api.getState();
-  const download = state.persistent.downloads.files[downloadId];
-  if (!download?.localPath || download.state !== 'finished' || !download.game?.includes(id) ||
-      path.basename(download.localPath) !== download.localPath) {
-    throw new Error('Loader download incomplete. Check Vortex Downloads.');
-  }
-  const archive = path.join(selectors.downloadPathForGame(state, id), download.localPath);
-  if (hash(await require('fs').promises.readFile(archive)) !== sha256) {
-    throw new Error('Loader verification failed. Remove the archive from Downloads and retry.');
-  }
-  if (stillActive()) api.events.emit('start-install-download', downloadId);
-}
+const checkEvent = 'jc2-setup-check';
 
 async function installMod(api, files) {
   let groups;
@@ -93,59 +68,115 @@ function main(context) {
     }),
     files => installMod(api, files));
 
-  async function check(interactive) {
+  let managed;
+  const refresh = () => api.events.emit('trigger-test-run', checkEvent);
+  let pending;
+  async function current() {
     const root = location();
     if (!active() || !root) return;
-    const result = await scan(root);
-    if (!active() || root !== location()) return;
-    log('info', 'JC2 setup check', { report: result.report, sha256: result.digest });
-    api.dismissNotification(notification);
-    if (!interactive) {
-      if (result.issues.length) api.sendNotification({
-        id: notification, type: 'warning', title: 'Just Cause 2', message: result.issues[0],
-        actions: [{ title: 'Check Setup', action: inspect }],
-      });
-      return;
+    if (pending?.root !== root) {
+      const task = scan(root).finally(() => { if (pending?.task === task) pending = undefined; });
+      pending = { root, task };
     }
+    const result = await pending.task;
+    if (active() && root === location()) return { ...result, root };
+  }
+
+  let queue = Promise.resolve();
+  function fix(kind, root) {
+    const profileId = selectors.activeProfile(api.getState())?.id;
+    const task = queue.then(() => runFix(kind, root, profileId));
+    queue = task.catch(() => {});
+    return task;
+  }
+
+  async function runFix(kind, root, profileId) {
+    try {
+      const result = await current();
+      const sameProfile = () => profileId && selectors.activeProfile(api.getState())?.id === profileId;
+      if (!result || result.root !== root || !sameProfile()) return;
+      if (kind === 'patch') {
+        if (result.patch !== 'Available') return;
+        const confirm = await api.showDialog('question', 'Apply Patch', {
+          text: 'Close JC2. Enable 4 GB addressing as a local Vortex mod? The deployed copy loses its Windows signature. Purge Mods restores the original.' +
+            (!result.build ? '\n\nUnrecognized JC2 build. The game may fail to launch. Only proceed with a trusted copy.' : '') +
+            '\n\nSHA-256: ' + result.digest,
+        }, [{ label: 'Cancel' }, { label: 'Apply Patch' }]);
+        if (confirm.action !== 'Apply Patch') return;
+      } else if (result.loader !== 'Missing') return;
+      if (!sameProfile()) return;
+      await managed.install(kind, root, result);
+      log('info', 'JC2 setup mod deployed and verified', { kind });
+    } finally {
+      refresh();
+    }
+  }
+
+  const checks = [
+    ['patch', r => r.patch === 'Available', 'JC2 4 GB patch available',
+      'Fix creates a local patch mod for this executable and deploys it. Close Just Cause 2 first.'],
+    ['loader', r => r.loader === 'Missing', 'JC2 ASI loader missing',
+      'Fix downloads Ultimate ASI Loader ' + packages.loader.version + ' (Win32) from ThirteenAG, verifies it and deploys it as a mod. Close Just Cause 2 first.'],
+  ];
+  for (const [kind, needed, short, long] of checks) {
+    context.registerTest('justcause2-' + kind, checkEvent, async () => {
+      const result = await current();
+      if (!result || !managed || !needed(result) || managed.existing(kind)) return;
+      return {
+        severity: 'warning', allowSuppress: true,
+        description: { short, long, localize: false },
+        automaticFix: () => fix(kind, result.root),
+      };
+    });
+  }
+
+  async function check() {
+    const result = await current();
+    if (!result) return;
+    const { root } = result;
     const buttons = [{ label: 'Close' }, { label: 'Open Dropzone' }];
     if (result.loader === 'Missing') buttons.push({ label: 'Install Loader' });
     if (!result.composer && result.needsFramework) buttons.push({ label: 'Find Framework' });
     if (result.patch === 'Available') buttons.push({ label: 'Apply Patch' });
     if (result.patch === 'Patched (restorable)') buttons.push({ label: 'Restore Original' });
     const { action } = await api.showDialog('info', 'Just Cause 2 Setup', {
-      text: result.report + '\n\nClose JC2 before making changes. Enable and deploy installed mods in Vortex.',
+      text: result.report + '\n\nClose JC2 before making changes. Use Purge Mods to undo deployment.',
     }, buttons);
     if (!active() || root !== location()) return;
     if (action === 'Open Dropzone') return util.opn(path.join(root, 'dropzone'));
     if (action === 'Find Framework') return util.opn(packages.frameworkUrl);
-    if (action === 'Install Loader') {
-      return installLoader(api, () => active() && root === location());
-    } else if (action === 'Apply Patch' || action === 'Restore Original') {
-      const restore = action === 'Restore Original';
+    if (action === 'Install Loader') return fix('loader', root);
+    if (action === 'Apply Patch') return fix('patch', root);
+    if (action === 'Restore Original') {
       const confirm = await api.showDialog('question', action, {
-        text: (restore ? 'Restore the matching original JustCause2.exe?' :
-          'Back up JustCause2.exe and enable 4 GB addressing? This invalidates any Windows signature.' +
-          (!result.build ? '\n\nUnrecognized JC2 build. The game may fail to launch. Only proceed with a trusted copy.' : '')) +
-          '\n\nThis affects all profiles and persists after purging mods.\nSHA-256: ' + result.digest,
+        text: 'Restore the verified original executable for this manually patched installation?',
       }, [{ label: 'Cancel' }, { label: action }]);
       if (confirm.action !== action || !active() || root !== location()) return;
-      await change(root, restore, result.digest);
-      log('info', 'JC2 executable verified', { action });
-      return check(true);
+      await restoreLegacy(root, result.digest);
+      refresh();
     }
   }
-  const inspect = () => check(true).catch(error);
-  const refresh = () => check(false).catch(error);
-  context.registerAction('mod-icons', 95, 'settings', { pinned: true }, 'Check Setup', inspect, active);
+  const inspect = () => check().catch(error);
+  context.registerTest('justcause2-files', checkEvent, async () => {
+    const result = await current();
+    if (!result) return;
+    log('info', 'JC2 setup check', { report: result.report, sha256: result.digest });
+    if (!result.diagnostics.length) return;
+    return { severity: 'warning', description: {
+      short: result.diagnostics[0], long: result.diagnostics.join('\n'), localize: false,
+    } };
+  });
+  context.registerAction('mod-icons', 95, 'settings', { pinned: false }, 'Check Setup', inspect, active);
   context.once(() => {
+    managed = setupMods(api, { selectors, actions, util });
     api.setStylesheet('justcause2-art', path.join(__dirname, 'jc2.scss'));
-    api.events.on('gamemode-activated', gameId => {
-      if (gameId === id) return refresh();
-      api.dismissNotification(notification);
-    });
-    api.onAsync('did-deploy', async profileId => {
-      if (selectors.profileById(api.getState(), profileId)?.gameId === id) await refresh();
-    });
+    for (const event of ['startup', 'gamemode-activated', 'profile-did-change']) api.events.on(event, refresh);
+    for (const event of ['did-deploy', 'did-purge']) {
+      api.onAsync(event, async profileId => {
+        if (selectors.profileById(api.getState(), profileId)?.gameId === id) refresh();
+      });
+    }
+    refresh();
   });
   return true;
 }
