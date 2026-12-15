@@ -151,11 +151,12 @@ function build(project, stage, output, id, version) {
   const manifest = contents.find(f => f.endsWith('.jc2mod.json'));
   assert.equal(Boolean(manifest), ['Independent Tether', 'Wingsuit'].includes(project));
   const coverPath = path.join(project, 'artwork', 'cover.png');
-  const cover = fs.existsSync(coverPath) ? 'fomod\\cover.png' : '';
+  assert(fs.existsSync(coverPath), 'Missing FOMOD cover: ' + coverPath);
+  const cover = 'fomod\\cover.png';
   const template = fs.readFileSync(path.join(stage, ini), 'utf8');
   fs.cpSync(stage, output, { recursive: true });
   fs.mkdirSync(path.join(output, 'fomod', 'Options'), { recursive: true });
-  if (cover) fs.copyFileSync(coverPath, path.join(output, 'fomod', 'cover.png'));
+  fs.copyFileSync(coverPath, path.join(output, 'fomod', 'cover.png'));
   if (contents.includes('INSTALL.md')) {
     fs.renameSync(path.join(output, 'INSTALL.md'), path.join(output, asi.replace(/\.asi$/, '-Install.md')));
   }
@@ -168,7 +169,7 @@ function build(project, stage, output, id, version) {
       const suffix = (j ? '' : ' (recommended)') + (vanilla ? ' (vanilla)' : '');
       const description = intro ? intro + '\n\n' + comparison : note;
       return '<plugin name="' + escapeXml(label + suffix) + '"><description>' + escapeXml(description) + '</description>' +
-        (cover ? '<image path="' + cover + '"/>' : '') +
+        '<image path="' + cover + '"/>' +
         '<conditionFlags><flag name="choice' + i + '">option' + j + '</flag></conditionFlags>' +
         '<typeDescriptor><type name="' + (j ? 'Optional' : 'Recommended') + '"/></typeDescriptor></plugin>';
     });

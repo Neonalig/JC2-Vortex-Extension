@@ -37,6 +37,7 @@ try {
         }
     }
     $cover = $xml.config.moduleImage.path
+    if ($Unified -and !$cover) { throw 'Missing FOMOD cover' }
     if ($cover) {
         if (!$zip.GetEntry($cover.Replace('\','/'))) { throw "Missing cover $cover" }
         foreach ($option in $xml.SelectNodes('//plugin')) {

@@ -67,7 +67,9 @@ Recommended choices match the standalone settings. Vanilla marks the original ga
 
 Keep the preview ZIP names intact for local Vortex metadata. Each package also includes the mod name, version, author and description in fomod/info.xml. Nexus downloads use listing metadata.
 
-Install Asset Composition separately for Tether and Wingsuit. The framework owns compose.enabled. Choose Standalone in the Wingsuit installer to omit the Controls manifest. Its cover appears as the installer image and on each option.
+Install Asset Composition separately for Tether and Wingsuit. The framework owns compose.enabled. Choose Standalone in the Wingsuit installer to omit the Controls manifest.
+
+The builder uses each mod's artwork/cover.png as the installer image and on every option. The editable PSD stays in the source repo.
 
 ## Categories
 
