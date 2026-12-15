@@ -362,7 +362,10 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   const base = path.resolve(process.env.JC2_PACKAGE || '.');
   require(path.join(base, 'index.js')).default({
     api, registerGame: g => game = g, registerAction: (...args) => action = args[5],
-    registerAttributeExtractor: (_, f) => extract = f,
+    registerAttributeExtractor: (priority, f) => {
+      assert.ok(priority < 10);
+      extract = f;
+    },
     registerReducer: (slice, reducer) => {
       assert.deepEqual(slice, ['session', 'plugins']);
       pluginReducer = reducer;
@@ -421,6 +424,9 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     ['JC2-Panau-Radio', '0.1.0', 'Panau Radio', 'Audio'],
     ['JC2-Panau-Radio', '0.1.1', 'Panau Radio', 'Audio', true],
     ['JC2-Panau-Radio-Example-Stations', '0.1.1', 'Panau Radio Example Stations', 'Audio'],
+    ['JC2-Panau-Radio-JC4-Stations', '0.1.11', 'Panau Radio - JC4 Stations', 'Audio'],
+    ['JC2-Panau-Radio-JC4-Theme', '0.1.11', 'Panau Radio - JC4 Theme', 'Audio'],
+    ['PanauRadio-JC4-Importer', '0.1.11', 'Panau Radio - JC4 Importer', 'Utilities'],
     ['JC2-Panau-Map-Tools', '0.1.1', 'Panau Map Tools', 'User Interface'],
     ['JC2-Black-Market-Weapon-Icons', '0.1.1', 'Black Market Weapon Icons', 'User Interface'],
   ]) {
@@ -432,6 +438,13 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
       assert.equal(categories[attrs.category].name, category);
       assert.equal(/Asset Composition/.test(attrs.description), controls);
     }
+  }
+  for (const pack of ['Theme', 'Stations']) {
+    const localPath = 'Panau-Radio-JC4-' + pack + ' (2).zip';
+    const attrs = await extract({ download: { game: [game.id], localPath } });
+    assert.equal(attrs.customFileName, 'Panau Radio - JC4 ' + pack);
+    assert.equal(attrs.version, undefined);
+    assert.equal(categories[attrs.category].name, 'Audio');
   }
   const framework = await extract({ download: { game: [game.id], localPath: 'JC2-Asset-Composition-0.3.1.zip' } });
   assert.equal(categories[framework.category].name, 'Frameworks');

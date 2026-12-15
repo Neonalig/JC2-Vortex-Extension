@@ -77,7 +77,8 @@ function main(context) {
 
   let managed;
   const refresh = () => api.events.emit('trigger-test-run', checkEvent);
-  context.registerAttributeExtractor(175, input => previewAttributes(input, api.getState()));
+  // Vortex merges higher priorities first. Apply local package metadata after filename guesses.
+  context.registerAttributeExtractor(5, input => previewAttributes(input, api.getState()));
   let pending;
   async function current() {
     const root = location();

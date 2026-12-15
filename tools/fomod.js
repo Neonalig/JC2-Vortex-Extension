@@ -126,6 +126,9 @@ const mods = {
   'Vehicle Camera Modes': {},
   'Panau Radio': {
     Radio: [
+      toggle('Live Radio', 'LiveRadio',
+        'Join broadcasts in progress. Stations keep playing while you are away.',
+        'Start a new song or announcement when changing stations.', null),
       controls('Add Tune Radio to vehicle key maps and Radio Volume to Audio settings with Asset Composition 0.4.0.',
         'Use Left Arrow to tune the radio and hold it to turn the radio off.'),
     ],
