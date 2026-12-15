@@ -6,10 +6,10 @@ const { loader } = require('./packages.json');
 
 const game = 'justcause2';
 const exe = 'JustCause2.exe';
-const patchSource = { source: 'user-generated' };
-const loaderSource = {
-  source: 'website',
-  url: 'https://github.com/ThirteenAG/Ultimate-ASI-Loader',
+const loaderUrl = 'https://github.com/ThirteenAG/Ultimate-ASI-Loader';
+const descriptions = {
+  patch: "On 64-bit Windows, the 4 GB patch raises JC2's memory limit from 2 GB to 4 GB. This can reduce out-of-memory crashes with high-resolution textures.",
+  loader: 'Ultimate ASI Loader lets ASI plugins run custom code inside Just Cause 2. This allows mods to change gameplay mechanics and fix engine bugs.',
 };
 
 function request(api, event, ...args) {
@@ -51,19 +51,14 @@ function setupMods(api, { selectors, actions, util }) {
   const existing = kind => mods().find(mod => mod.attributes?.jc2Setup === kind);
   const enabled = (p, mod) => p?.modState?.[mod.id]?.enabled;
 
-  function setSource(mod, metadata) {
-    if (mod.attributes?.source && mod.attributes.source !== metadata.source) return;
-    for (const [key, value] of Object.entries(metadata)) {
-      if (!mod.attributes?.[key]) api.store.dispatch(actions.setModAttribute(game, mod.id, key, value));
-    }
-  }
-
-  function fillMissingSources() {
-    for (const mod of mods()) {
-      const kind = mod?.attributes?.jc2Setup;
-      if (kind === 'loader') setSource(mod, loaderSource);
-      if (kind === 'patch') setSource(mod, patchSource);
-    }
+  function metadata(kind, name, modSize) {
+    const categories = api.getState().persistent.categories?.[game] || {};
+    // JC2's Nexus category ID is available even before Vortex syncs the category list.
+    const category = Object.keys(categories).find(id => categories[id].name === 'Miscellaneous') ?? '2';
+    return {
+      name, customFileName: name, category, modSize, jc2Setup: kind,
+      description: descriptions[kind], installTime: new Date(),
+    };
   }
 
   async function validatePatch(mod, root) {
@@ -113,9 +108,10 @@ function setupMods(api, { selectors, actions, util }) {
         mod = {
           id, type: '', state: 'installed', installationPath: id,
           attributes: {
-            name: 'JC2 4 GB Patch', customFileName: 'JC2 4 GB Patch', installTime: new Date(),
+            ...metadata(kind, 'JC2 4 GB Patch', data.length),
+            author: require('./info.json').author, source: 'user-generated',
             version: current.build ? '1.0.0.2' : 'Local', variant: current.build || current.digest.slice(0, 12),
-            ...patchSource, jc2Setup: kind, jc2Original: current.digest, jc2Patched: hash(data),
+            jc2Original: current.digest, jc2Patched: hash(data),
           },
         };
         const dir = staged(mod);
@@ -134,28 +130,33 @@ function setupMods(api, { selectors, actions, util }) {
       }
       await validatePatch(mod, root);
     } else {
+      let newInstall = false;
       if (!mod) {
         const archive = await download(api, selectors);
         ensureActive();
         const installed = mods().find(m => m.archiveId === archive);
+        newInstall = !installed;
         const modId = installed?.id || await request(api, 'start-install-download', archive,
           { allowAutoEnable: false, profileId: p.id });
         mod = mods().find(m => m.id === modId);
         if (!mod) throw new Error('Vortex did not install the loader.');
       }
-      if (hash(await fs.readFile(path.join(staged(mod), 'dinput8.dll'))) !== loader.dllSha256) {
+      const dll = await fs.readFile(path.join(staged(mod), 'dinput8.dll'));
+      if (hash(dll) !== loader.dllSha256) {
         throw new Error('The installed loader does not match the verified release.');
       }
       ensureActive();
       if ((await scan(root)).loader !== 'Missing') throw new Error('The loader changed. Run Check Setup again.');
-      const attributes = {
-        jc2Setup: kind, customFileName: 'Ultimate ASI Loader', author: 'ThirteenAG',
-        version: loader.version, variant: 'Win32', homepage: loaderSource.url,
-      };
+      const attributes = newInstall ? {
+        ...metadata(kind, 'Ultimate ASI Loader', dll.length),
+        author: 'ThirteenAG', version: loader.version, variant: 'Win32',
+        homepage: loaderUrl, source: 'website', url: loaderUrl,
+        installTime: mod.attributes?.installTime ?? new Date(),
+      } : { jc2Setup: kind };
       for (const [key, value] of Object.entries(attributes)) {
+        if (mod.attributes?.[key] === value) continue;
         api.store.dispatch(actions.setModAttribute(game, mod.id, key, value));
       }
-      setSource(mod, loaderSource);
     }
     ensureActive();
     if (!enabled(profile(), mod)) api.store.dispatch(actions.setModEnabled(p.id, mod.id, true));
@@ -171,7 +172,7 @@ function setupMods(api, { selectors, actions, util }) {
     }
   }
 
-  return { existing, install, fillMissingSources };
+  return { existing, install };
 }
 
-module.exports = { setupMods };
+module.exports = { setupMods, descriptions };

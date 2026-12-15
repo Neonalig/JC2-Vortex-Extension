@@ -3,7 +3,7 @@ const path = require('path');
 const { plan, install } = require('./installer');
 const { scan } = require('./scan');
 const { restoreLegacy } = require('./patch');
-const { setupMods } = require('./setup');
+const { setupMods, descriptions } = require('./setup');
 const packages = require('./packages.json');
 
 const id = 'justcause2';
@@ -114,18 +114,16 @@ function main(context) {
   }
 
   const checks = [
-    ['patch', r => r.patch === 'Available', 'JC2 4 GB patch available',
-      'On 64-bit Windows, the 4 GB patch raises JC2\'s memory limit from 2 GB to 4 GB. This can reduce out-of-memory crashes with high-resolution textures.'],
-    ['loader', r => r.loader === 'Missing', 'Ultimate ASI Loader missing',
-      'Ultimate ASI Loader lets ASI plugins run custom code inside Just Cause 2. This allows mods to change gameplay mechanics and fix engine bugs.'],
+    ['patch', r => r.patch === 'Available', 'JC2 4 GB patch available'],
+    ['loader', r => r.loader === 'Missing', 'Ultimate ASI Loader missing'],
   ];
-  for (const [kind, needed, short, long] of checks) {
+  for (const [kind, needed, short] of checks) {
     context.registerTest('justcause2-' + kind, checkEvent, async () => {
       const result = await current();
       if (!result || !managed || !needed(result) || managed.existing(kind)) return;
       return {
         severity: 'warning', allowSuppress: true,
-        description: { short, long, localize: false },
+        description: { short, long: descriptions[kind], localize: false },
         automaticFix: () => fix(kind, result.root),
       };
     });
@@ -171,17 +169,13 @@ function main(context) {
   context.once(() => {
     managed = setupMods(api, { selectors, actions, util });
     api.setStylesheet('justcause2-art', path.join(__dirname, 'jc2.scss'));
-    const initialize = () => {
-      managed.fillMissingSources();
-      refresh();
-    };
-    for (const event of ['startup', 'gamemode-activated', 'profile-did-change']) api.events.on(event, initialize);
+    for (const event of ['startup', 'gamemode-activated', 'profile-did-change']) api.events.on(event, refresh);
     for (const event of ['did-deploy', 'did-purge']) {
       api.onAsync(event, async profileId => {
         if (selectors.profileById(api.getState(), profileId)?.gameId === id) refresh();
       });
     }
-    initialize();
+    refresh();
   });
   return true;
 }

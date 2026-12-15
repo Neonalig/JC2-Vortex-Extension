@@ -301,6 +301,13 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     await loaderFix.automaticFix();
     assert.equal(mods.loader.attributes.version, '9.7.4');
     assert.equal(mods.loader.attributes.author, 'ThirteenAG');
+    assert.equal(mods.loader.attributes.category, '2');
+    assert.equal(mods.loader.attributes.modSize, (await fs.stat(dll)).size);
+    assert.equal(mods.loader.attributes.description, loaderFix.description.long);
+    assert.equal(mods.loader.attributes.source, 'website');
+    assert.equal(mods.loader.attributes.url, 'https://github.com/ThirteenAG/Ultimate-ASI-Loader');
+    assert.equal(mods.loader.attributes.homepage, mods.loader.attributes.url);
+    state.persistent.categories = { justcause2: { '25': { name: 'Miscellaneous' } } };
     choice = 'Cancel';
     await patchFix.automaticFix();
     assert.equal(Object.keys(mods).length, 1);
@@ -308,19 +315,23 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     await patchFix.automaticFix();
     assert.equal(Object.keys(mods).length, 2);
     const patchMod = Object.values(mods).find(m => m.attributes.jc2Setup === 'patch');
-    function checkSources() {
-      assert.equal(patchMod.attributes.source, 'user-generated');
-      assert.equal(mods.loader.attributes.source, 'website');
-      assert.equal(mods.loader.attributes.url, 'https://github.com/ThirteenAG/Ultimate-ASI-Loader');
+    assert.equal(patchMod.attributes.category, '25');
+    assert.equal(patchMod.attributes.author, require('./info.json').author);
+    assert.equal(patchMod.attributes.modSize, stock.length);
+    assert.equal(patchMod.attributes.description, patchFix.description.long);
+    assert.equal(patchMod.attributes.source, 'user-generated');
+    for (const { attributes } of Object.values(mods)) {
+      assert.ok(attributes.installTime);
+      assert.equal(attributes.name, attributes.customFileName);
+      assert.ok(attributes.variant && attributes.version);
     }
-    checkSources();
+    delete patchMod.attributes.category;
     delete patchMod.attributes.source;
-    delete mods.loader.attributes.source;
-    delete mods.loader.attributes.url;
-    events.startup();
-    checkSources();
     mods.loader.attributes.source = 'unsupported';
+    events.startup();
     events['gamemode-activated'](game.id);
+    assert.equal(patchMod.attributes.category, undefined);
+    assert.equal(patchMod.attributes.source, undefined);
     assert.equal(mods.loader.attributes.source, 'unsupported');
     assert.equal((await patch.inspect(dir)).patch, 'Enabled via Vortex');
     const output = await fs.readFile(exe);
