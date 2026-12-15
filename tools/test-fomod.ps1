@@ -28,7 +28,12 @@ try {
             throw 'Expected one ASI at the root'
         }
         $manualIni = [IO.Path]::ChangeExtension($plugins[0].Name, '.ini')
-        if (!$zip.GetEntry($manualIni) -or $xml.SelectNodes('//requiredInstallFiles/file').Count -ne 1) {
+        $requiredFiles = $xml.SelectNodes('/config/requiredInstallFiles/file')
+        $requiredPlugin = @($requiredFiles | Where-Object {
+            $_.source -eq $plugins[0].Name -and $_.destination -eq $plugins[0].Name
+        })
+        if (!$zip.GetEntry($manualIni) -or $requiredPlugin.Count -ne 1 -or
+            ($requiredFiles | Where-Object destination -Like '*.ini')) {
             throw "Expected a root $manualIni for manual installs and one required ASI in the FOMOD"
         }
         $logging = if ($info.fomod.Version.EndsWith('-preview')) { '1' } else { '0' }

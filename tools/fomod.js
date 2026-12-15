@@ -58,7 +58,7 @@ const mods = {
         'Use V to release and B to retract when those keys are free.'),
       toggle('Cancel Reel', 'CancelReel',
         'Press Crouch (Left Ctrl by default) to cancel a grapple reel.',
-        'Disable the Cancel Reel action and prompt added by Independent Tether.', null),
+        'Disable the Cancel Reel action and prompt added by Independent Tether.', false),
     ],
   },
   'Parachute Momentum Fix': {
@@ -81,10 +81,9 @@ const mods = {
   },
   Wingsuit: {
     Wingsuit: [
-      ['Flight Mode', [
-        ['Standard', 'Dive to build speed and flare to climb. The booster stays off.', { 'WingsuitBooster.Enabled': '0' }],
-        ['Powered', 'Hold Deploy Wingsuit to launch. Boost in flight with limited thrust that recharges.', { 'WingsuitBooster.Enabled': '1' }],
-      ], 'Press Deploy Wingsuit (E by default) in the air to glide.'],
+      toggle('Wingsuit Booster', 'WingsuitBooster.Enabled',
+        'Hold Deploy Wingsuit to launch. Boost in flight with limited thrust that recharges.',
+        'Glide with standard wingsuit flight.', false, false),
       controls('Add the Wingsuit Controls page, saved bindings and the deploy HUD prompt.',
         'Use the default keyboard and mouse controls.'),
     ],
@@ -125,6 +124,8 @@ const mods = {
         'Use the stock grapple reel camera.'),
     ],
   },
+  'Vehicle Camera Modes': {},
+  'Panau Radio': {},
 };
 
 function configure(ini, changes) {
@@ -176,6 +177,7 @@ function typeDescriptor(first, dependencies) {
 }
 
 function build(project, stage, output, id, version) {
+  assert(Object.hasOwn(mods, project), 'Unsupported FOMOD project: ' + project);
   const info = metadata(id, version);
   const title = info.name;
   const preview = version.endsWith('-preview');
@@ -238,8 +240,14 @@ function build(project, stage, output, id, version) {
     return '<pattern><dependencies operator="And">' + conditions + '</dependencies><files>' +
       file(source, ini) + controls + '</files></pattern>';
   });
+  const required = [asi];
+  if (project === 'Panau Radio') {
+    const icon = path.join(output, 'PanauRadio', 'icon-off.png');
+    fs.renameSync(path.join(output, 'PanauRadio', 'off-icon.png'), icon);
+    required.push('PanauRadio\\icon-off.png', 'JC2PanauRadio-Install.md', 'JC2PanauRadio-License.txt');
+  }
   writePackage(output, title,
-    '<requiredInstallFiles>' + file(asi) + '</requiredInstallFiles>\n' +
+    '<requiredInstallFiles>' + required.map(name => file(name)).join('') + '</requiredInstallFiles>\n' +
     '<installSteps order="Explicit">' + steps.join('\n') + '</installSteps>\n' +
     '<conditionalFileInstalls><patterns>' + patterns.join('\n') + '</patterns></conditionalFileInstalls>', info, cover);
   console.log(title + ': ' + rows.length + ' combinations');

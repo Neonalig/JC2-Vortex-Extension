@@ -8,6 +8,8 @@ const mods = {
   JC2GrappleAimAssist: ['Grapple Aim Assist', 'Grappling Hook', 'Keep the grapple on a target as the crosshair moves past its edge.'],
   JC2FallingControl: ['Falling Control', 'Movement', 'Set the speed at which Rico enters freefall and unlock full camera rotation during a fall.'],
   JC2BugFixes: ['JC2 Bug Fixes', 'Bug Fixes', 'Fix decal, tree and weapon crashes, and steady the grapple reel camera.'],
+  'JC2-Vehicle-Camera-Modes': ['Vehicle Camera Modes', 'Vehicles', 'Cycle stock, raised chase and first-person vehicle views.'],
+  'JC2-Panau-Radio': ['Panau Radio', 'Audio', 'Play custom radio stations in vehicles.'],
   'JC2-Asset-Composition': ['JC2 Asset Composition', 'Frameworks', 'Merge controls and keyboard bindings from multiple mods at launch.'],
 };
 

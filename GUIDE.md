@@ -67,9 +67,11 @@ Vortex handles fomod/ModuleConfig.xml. Use paths relative to the game folder. Se
 
 Each ZIP supports Vortex and manual installation. For a manual install, extract the game files beside JustCause2.exe. The root INI has the recommended settings. You can skip the fomod folder.
 
-Run `build-fomods.ps1` with PowerShell 7.4, Node 22, CMake and MSVC Win32 to build the sibling INI mods. Use `-Project Wingsuit` to build just one. Choose one configuration per run. `-Configuration Release` defaults Diagnostic Logging to Disabled. `-Configuration Debug` defaults it to Enabled and adds `-preview` to the ZIP name and FOMOD version. Every installer offers both logging choices. The root INI uses the build default for manual installations. Each ZIP appears in the corresponding `releases` folder. Reinstall in Vortex to change options. Manual edits to the deployed INI can be lost on reinstall.
+Run `build-fomods.ps1` with PowerShell 7.4, Node 22, CMake and MSVC Win32 to package the sibling ASI projects. Use `-Project Wingsuit` to build just one. Choose one configuration per run. `-Configuration Release` produces a release ZIP with Diagnostic Logging off by default. `-Configuration Debug` produces a preview ZIP with logging on by default. Both installers offer both logging choices. The root INI uses the build default for manual installations. Each ZIP appears in the corresponding `releases` folder. Reinstall in Vortex to change options. Manual edits to the deployed INI can be lost on reinstall.
 
-Recommended choices match the standalone settings. Vanilla marks the original game behaviour for that option. Parachute Improvements defaults to Glide Carry, Stock Pull and native Reel In. Wingsuit defaults to Standard flight with the booster off.
+Set `VCPKG_ROOT` for Asset Composition. The framework ships as a plain ZIP. Asset-only mods and radio station packs use their own tools.
+
+Recommended choices match the standalone settings. Vanilla marks the original game behaviour for that option. Parachute Improvements defaults to Glide Carry, Stock Pull and native Reel In. Wingsuit defaults to standard flight with the booster off.
 
 Keep the ZIP names intact for local Vortex metadata. Each package also includes the mod name, version, author and description in `fomod/info.xml`. Nexus downloads use listing metadata.
 

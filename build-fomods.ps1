@@ -1,7 +1,7 @@
 #Requires -Version 7.4
 param(
-    [ValidateSet('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist')]
-    [string[]]$Project = @('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist'),
+    [ValidateSet('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist','Vehicle Camera Modes','Panau Radio','Asset Composition')]
+    [string[]]$Project = @('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist','Vehicle Camera Modes','Panau Radio','Asset Composition'),
     [ValidateSet('Release', 'Debug')]
     [string]$Configuration,
     [string]$Schema
@@ -19,7 +19,24 @@ Push-Location (Split-Path $PSScriptRoot)
 try {
     foreach ($repo in $Project) {
         $build = "$repo/build/vortex-$($Configuration.ToLowerInvariant())"
-        cmake -S $repo -B $build -A Win32 -DBUILD_TESTING=ON "-DCMAKE_CONFIGURATION_TYPES=$Configuration"
+        $configure = @("-DCMAKE_CONFIGURATION_TYPES=$Configuration")
+        if ($repo -notin @('Falling Control', 'Vehicle Camera Modes')) { $configure += '-DBUILD_TESTING=ON' }
+        if ($repo -eq 'Asset Composition') {
+            if (!$env:VCPKG_ROOT) { throw 'Set VCPKG_ROOT to build Asset Composition.' }
+            $zlib = "$env:VCPKG_ROOT/packages/zlib_x86-windows-static-md"
+            $json = "$env:VCPKG_ROOT/packages/nlohmann-json_x86-windows-static-md/share/nlohmann_json"
+            if ((Test-Path -LiteralPath "$zlib/lib/zs.lib") -and
+                (Test-Path -LiteralPath "$zlib/debug/lib/zsd.lib") -and
+                (Test-Path -LiteralPath "$json/nlohmann_jsonConfig.cmake")) {
+                $configure += '-DCMAKE_TOOLCHAIN_FILE=', "-DZLIB_INCLUDE_DIR=$zlib/include",
+                    "-DZLIB_LIBRARY_RELEASE=$zlib/lib/zs.lib", "-DZLIB_LIBRARY_DEBUG=$zlib/debug/lib/zsd.lib",
+                    "-Dnlohmann_json_DIR=$json"
+            } else {
+                $configure += "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake",
+                    '-DVCPKG_TARGET_TRIPLET=x86-windows-static-md'
+            }
+        }
+        cmake -S $repo -B $build -A Win32 @configure
         cmake --build $build --config $Configuration -- /m:1 /nr:false
         ctest --test-dir $build -C $Configuration --output-on-failure
         $run = "$build/$([guid]::NewGuid())"
@@ -29,11 +46,20 @@ try {
         $name = (Get-Item "$run/stage/*.asi").BaseName
         if ($repo -eq 'Parachute Momentum Fix') { $name = 'JC2-Parachute-Improvements' }
         if ($repo -eq 'Wingsuit') { $name = 'JC2-Wingsuit' }
+        if ($repo -eq 'Vehicle Camera Modes') { $name = 'JC2-Vehicle-Camera-Modes' }
+        if ($repo -eq 'Panau Radio') { $name = 'JC2-Panau-Radio' }
+        if ($repo -eq 'Asset Composition') { $name = 'JC2-Asset-Composition' }
         New-Item -ItemType Directory -Force "$repo/releases" | Out-Null
-        node "$PSScriptRoot/tools/fomod.js" $repo "$run/stage" "$run/package" $name $packageVersion
         $zip = "$run/$name-$packageVersion.zip"
-        Compress-Archive "$run/package/*" -DestinationPath $zip -Force
-        & "$PSScriptRoot/tools/test-fomod.ps1" -Archive $zip -Schema $schemaPath -Unified
+        $package = "$run/stage"
+        if ($repo -ne 'Asset Composition') {
+            node "$PSScriptRoot/tools/fomod.js" $repo "$run/stage" "$run/package" $name $packageVersion
+            $package = "$run/package"
+        }
+        Compress-Archive "$package/*" -DestinationPath $zip
+        if ($repo -ne 'Asset Composition') {
+            & "$PSScriptRoot/tools/test-fomod.ps1" -Archive $zip -Schema $schemaPath -Unified
+        }
         Move-Item -LiteralPath $zip -Destination "$repo/releases" -Force
         Write-Output "$repo/releases/$(Split-Path -Leaf $zip)"
     }

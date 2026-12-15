@@ -460,16 +460,18 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     assert.deepEqual(await extract({ download: { ...download, game: ['other'] } }), {});
     assert.deepEqual(await extract({ download: { ...download, modInfo: { nexus: { ids: {} } } } }), {});
   }
-  for (const [id, version, name] of [
-    ['JC2-Wingsuit', '1.0.0', 'Wingsuit'],
-    ['JC2-Parachute-Improvements', '3.0.0', 'Parachute Improvements'],
+  for (const [id, version, name, category] of [
+    ['JC2-Wingsuit', '1.0.0', 'Wingsuit', 'Movement'],
+    ['JC2-Parachute-Improvements', '3.0.0', 'Parachute Improvements', 'Movement'],
+    ['JC2-Vehicle-Camera-Modes', '0.1.1', 'Vehicle Camera Modes', 'Vehicles'],
+    ['JC2-Panau-Radio', '0.1.0', 'Panau Radio', 'Audio'],
   ]) {
     for (const suffix of ['', '-preview', '-FOMOD-preview', '-manual-preview']) {
       const localPath = id + '-' + version + suffix + '.zip';
       const attrs = await extract({ download: { game: [game.id], localPath } });
       assert.equal(attrs.customFileName, name);
       assert.equal(attrs.version, suffix === '-preview' ? version + '-preview' : version);
-      assert.equal(categories[attrs.category].name, 'Movement');
+      assert.equal(categories[attrs.category].name, category);
       assert.equal(/Asset Composition/.test(attrs.description), id === 'JC2-Wingsuit');
     }
   }
