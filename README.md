@@ -61,6 +61,10 @@ Vortex handles fomod/ModuleConfig.xml. Use paths relative to the game folder. Se
 
 Run build-fomods.ps1 with PowerShell 7.4, Node 22, CMake and MSVC Win32 to build the four sibling INI mods. Each ZIP appears in the corresponding releases folder. The first choice in each group matches the source INI. Reinstall to change options. Manual edits to the deployed INI can be lost on reinstall.
 
+Recommended choices match the standalone settings. Vanilla marks the original game behaviour for that option. Wingsuit uses Rope Swing and Standard flight with the booster off.
+
+Keep the preview ZIP names intact for local Vortex metadata. Each package also includes the mod name, version, author and description in fomod/info.xml. Nexus downloads use listing metadata.
+
 Install Asset Composition separately for Tether and Wingsuit. The framework owns compose.enabled. Disabling Wingsuit in the installer also omits its Controls manifest.
 
 ## Build

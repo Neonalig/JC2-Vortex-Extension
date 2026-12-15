@@ -2,51 +2,99 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert/strict');
 
-function toggle(label, key, description, defaultOn = true) {
-  const values = defaultOn ? [1, 0] : [0, 1];
-  return [label, values.map(value => [value ? 'Enabled' : 'Disabled', description, { [key]: String(value) }])];
+const { metadata } = require('../previews');
+
+function toggle(name, key, on, off, vanilla = false, recommended = true) {
+  const choice = enabled => [
+    enabled ? 'Enabled' : 'Disabled', enabled ? on : off,
+    { [key]: enabled ? '1' : '0' }, enabled === vanilla,
+  ];
+  return [name, [choice(recommended), choice(!recommended)]];
 }
 
-const logging = toggle('Diagnostic Logging', 'Logging', 'Write a plugin log beside JustCause2.exe.', false);
+function logging(details) {
+  return toggle('Diagnostic Logging', 'Logging',
+    'Write ' + details + ' to a log beside JustCause2.exe. Use this when troubleshooting.',
+    'Skip the diagnostic log during normal play.', null, false);
+}
+
 const mods = {
-  'Independent Tether': ['Independent Tether', [
-    toggle('Retract Tether', 'Retraction', 'Allow manual retraction of a dual tether.'),
-    ['Retraction Speed', ['12.0', '6.0', '18.0'].map(v => [parseFloat(v) + ' m/s', 'Maximum retraction speed.', { RetractionSpeed: v }])],
-    toggle('Initial Tug', 'InitialTug', 'Apply the initial impulse when tethering props and vehicles.'),
-    logging,
-  ]],
-  'Parachute Momentum Fix': ['Wingsuit', [
-    ['Momentum', [
-      ['Glide Carry', 'Preserve forward momentum after a mid-reel launch.', { Mode: 'GlideCarry' }],
-      ['Native', 'Keep stock momentum.', { Mode: 'Native' }],
-      ['Pre-Release', 'Carry horizontal velocity from before release.', { Mode: 'PreRelease' }],
-      ['Threshold', 'Restore speed only after losing more than half.', { Mode: 'Threshold' }],
-    ]],
-    ['Parachute Grapple', [
-      ['Stock Pull', 'Use the normal pull with the chute open.', { RopeGrapple: '0', BalancedGlide: '1' }],
-      ['Rope Swing', 'Swing from fixed anchors and trade speed for lift.', { RopeGrapple: '1', BalancedGlide: '1' }],
-      ['Rope Only', 'Swing from fixed anchors with stock glide steering.', { RopeGrapple: '1', BalancedGlide: '0' }],
-    ]],
-    toggle('Native Reel In', 'NativeReelIn', 'Restore the Reel In prompt while parachuting.', false),
-    ['Wingsuit', [
-      ['Standard', 'Enable unpowered flight.', { 'Wingsuit.Enabled': '1', 'WingsuitBooster.Enabled': '0' }],
-      ['Powered', 'Enable powered launch and boost.', { 'Wingsuit.Enabled': '1', 'WingsuitBooster.Enabled': '1' }],
-      ['Disabled', 'Keep parachute changes only. Omit the Wingsuit Controls page.', { 'Wingsuit.Enabled': '0', 'WingsuitBooster.Enabled': '0' }],
-    ]],
-    logging,
-  ]],
-  'Falling Control': ['Falling Control', [
-    toggle('Speed-Based Entry', 'SpeedBasedEntry', 'Enter freefall based on downward speed. Disable for stock entry.'),
-    ['Entry Speed', ['16', '12', '20'].map(v => [v + ' m/s', 'Downward speed required for speed-based entry.', { EntrySpeed: v }])],
-    toggle('Freefall Camera', 'FreefallCamera', 'Allow full horizontal orbit and smooth turns.'),
-    logging,
-  ]],
-  'Mesh Crash Fix': ['JC2 Bug Fixes', [
-    toggle('Decal Vertices', 'DecalVertexReads', 'Skip unreadable decal triangles.'),
-    toggle('Indexed Decals', 'IndexedDecalVertexReads', 'Skip invalid indexed decal vertices.'),
-    toggle('Tree Resources', 'TreeResources', 'Handle missing tree debris and effects.'),
-    toggle('Expired References', 'ExpiredWeaponReferences', 'Skip expired references during game updates.'),
-  ]],
+  'Independent Tether': {
+    'Tether Controls': [
+      toggle('Retract Tether', 'Retraction',
+        'Hold Retract Tether (B by default) to pull two anchors together. A tether can snap if you keep pulling against an obstacle.',
+        'Keep the tether at its original length. Retraction Speed has no effect.'),
+      ['Retraction Speed', [
+        ['12 m/s', 'Pull at a moderate speed for moving props and vehicles.', { RetractionSpeed: '12.0' }],
+        ['6 m/s', 'Halve the pull speed for precise positioning.', { RetractionSpeed: '6.0' }],
+        ['18 m/s', 'Close long gaps faster with less time to stop the pull.', { RetractionSpeed: '18.0' }],
+      ], 'Sets the maximum speed while holding Retract Tether.'],
+      toggle('Initial Tug', 'InitialTug',
+        'Give props and vehicles a quick tug as the second anchor attaches.',
+        'Attach the second anchor without the initial jolt. You can still retract the tether manually.', true),
+    ],
+    Diagnostics: [logging('tether events and retraction details')],
+  },
+  'Parachute Momentum Fix': {
+    Parachute: [
+      ['Launch Momentum', [
+        ['Glide Carry', 'Keep forward speed between physics updates for a smoother glide.', { Mode: 'GlideCarry' }],
+        ['Native', 'Let the game handle momentum, including sudden speed loss.', { Mode: 'Native' }, true],
+        ['Pre-Release', 'Carry the horizontal speed measured just before the grapple releases.', { Mode: 'PreRelease' }],
+        ['Threshold', 'Restore horizontal speed only if it drops below half the saved speed.', { Mode: 'Threshold' }],
+      ], 'Controls speed when you open the parachute mid-reel.'],
+      ['Parachute Grapple', [
+        ['Rope Swing', 'Swing around fixed anchors and trade speed for height after release.', { RopeGrapple: '1', BalancedGlide: '1' }],
+        ['Stock Pull', 'Pull straight toward the anchor with the original glide controls.', { RopeGrapple: '0', BalancedGlide: '1' }, true],
+        ['Rope Only', 'Swing around fixed anchors and keep the original glide steering after release.', { RopeGrapple: '1', BalancedGlide: '0' }],
+      ], 'With the chute open, pull back during a swing to release near the crest or hold forward to reel in. Moving targets always use the stock pull.'],
+      toggle('Native Reel In', 'NativeReelIn',
+        'Show the Reel In prompt and let Reel In close the chute. If the key is shared, Deploy Wingsuit takes priority in the air.',
+        'Hide the Reel In prompt and disable the command while parachuting. You can still hold forward during a rope swing.', true, false),
+    ],
+    Wingsuit: [
+      ['Flight Mode', [
+        ['Standard', 'Dive to build speed and flare to climb. The booster stays off.', { 'Wingsuit.Enabled': '1', 'WingsuitBooster.Enabled': '0' }],
+        ['Powered', 'Hold Deploy Wingsuit to launch. Boost in flight with limited thrust that recharges.', { 'Wingsuit.Enabled': '1', 'WingsuitBooster.Enabled': '1' }],
+        ['Disabled', 'Keep only the parachute changes and omit the Wingsuit controls page.', { 'Wingsuit.Enabled': '0', 'WingsuitBooster.Enabled': '0' }, true],
+      ], 'Press Deploy Wingsuit (E by default) in the air to glide. Install JC2 Asset Composition for the Wingsuit controls page.'],
+    ],
+    Diagnostics: [logging('launch speeds, rope events and flight diagnostics')],
+  },
+  'Falling Control': {
+    Freefall: [
+      toggle('Speed-Based Entry', 'SpeedBasedEntry',
+        'Use downward speed to enter freefall after jumps, falls, parachute cuts and ladder drops.',
+        'Use the original clearance checks. Entry Speed has no effect.'),
+      ['Entry Speed', [
+        ['16 m/s', 'Enter freefall after a moderate drop.', { EntrySpeed: '16' }],
+        ['12 m/s', 'Enter freefall sooner, even on shorter drops.', { EntrySpeed: '12' }],
+        ['20 m/s', 'Stay feet first longer before entering freefall.', { EntrySpeed: '20' }],
+      ], 'Sets the downward speed needed for Speed-Based Entry.'],
+      toggle('Freefall Camera', 'FreefallCamera',
+        'Orbit freely around Rico and smooth automatic turns. Diving and braking leave the camera pitch under your control.',
+        'Keep the original camera limits, recentering and automatic pitch changes.'),
+    ],
+    Diagnostics: [logging('freefall entry decisions and camera turns')],
+  },
+  'Mesh Crash Fix': {
+    Rendering: [
+      toggle('Decal Vertices', 'DecalVertexReads',
+        'Skip a decal triangle if its vertex data cannot be read. This prevents a crash while drawing surface marks.',
+        'Use the original decal reader. Unreadable vertices can still cause a crash.'),
+      toggle('Indexed Decals', 'IndexedDecalVertexReads',
+        'Skip invalid triangles on indexed meshes and keep drawing the remaining decals.',
+        'Use the original indexed mesh reader. Invalid vertex coordinates can still cause a crash.'),
+    ],
+    Gameplay: [
+      toggle('Tree Resources', 'TreeResources',
+        'Skip missing debris and effects when a tree breaks. The game can finish cleaning up the tree.',
+        'Keep the original tree effects. Breaking a tree with missing resources can still cause a crash.'),
+      toggle('Expired References', 'ExpiredWeaponReferences',
+        'Skip updates for weapons the game has already released and let the game clean up the reference.',
+        'Keep the original update routine. An expired reference can still cause a crash.'),
+    ],
+  },
 };
 
 function configure(ini, changes) {
@@ -64,19 +112,31 @@ function configure(ini, changes) {
   return result;
 }
 
-function writePackage(dir, name, body) {
+function escapeXml(value) {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+}
+
+function writePackage(dir, name, body, info) {
   const folder = path.join(dir, 'fomod');
   fs.mkdirSync(folder, { recursive: true });
-  fs.writeFileSync(path.join(folder, 'info.xml'), '<fomod><Name>' + name + '</Name></fomod>');
+  const details = info ? [
+    '<Author>' + escapeXml(info.author) + '</Author>',
+    '<Version>' + escapeXml(info.version) + '</Version>',
+    '<Description>' + escapeXml(info.description) + '</Description>',
+    '<Groups><element>Miscellaneous</element></Groups>',
+  ] : [];
+  fs.writeFileSync(path.join(folder, 'info.xml'),
+    ['<fomod>', '<Name>' + escapeXml(name) + '</Name>', ...details, '</fomod>'].join('\n'));
   fs.writeFileSync(path.join(folder, 'ModuleConfig.xml'),
     '<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig5.0.xsd">\n' +
-    '<moduleName>' + name + '</moduleName>\n' + body + '\n</config>');
+    '<moduleName>' + escapeXml(name) + '</moduleName>\n' + body + '\n</config>');
 }
 
 const file = (src, dest = src) => '<file source="' + src + '" destination="' + dest + '"/>';
 
-function build(project, stage, output) {
-  const [title, groups] = mods[project];
+function build(project, stage, output, id, version) {
+  const info = metadata(id, version);
+  const title = info.name;
   const contents = fs.readdirSync(stage, { recursive: true });
   const asi = contents.find(f => f.endsWith('.asi'));
   const ini = asi.replace(/\.asi$/, '.ini');
@@ -89,18 +149,27 @@ function build(project, stage, output) {
     fs.copyFileSync(path.join(stage, source), path.join(output, source));
   }
   let rows = [{ conditions: '', changes: {} }];
-  const xml = groups.map(([name, options], i) => {
-    const plugins = options.map(([label, description], j) =>
-      '<plugin name="' + label + '"><description>' + description + '</description>' +
-      '<conditionFlags><flag name="choice' + i + '">option' + j + '</flag></conditionFlags>' +
-      '<typeDescriptor><type name="' + (j ? 'Optional' : 'Recommended') + '"/></typeDescriptor></plugin>');
+  let nextFlag = 0;
+  function groupXml([name, options, intro]) {
+    const i = nextFlag++;
+    const comparison = intro && options.map(([label, note]) => label + ' - ' + note).join('\n');
+    const plugins = options.map(([label, note, , vanilla], j) => {
+      const suffix = (j ? '' : ' (recommended)') + (vanilla ? ' (vanilla)' : '');
+      const description = intro ? intro + '\n\n' + comparison : note;
+      return '<plugin name="' + escapeXml(label + suffix) + '"><description>' + escapeXml(description) + '</description>' +
+        '<conditionFlags><flag name="choice' + i + '">option' + j + '</flag></conditionFlags>' +
+        '<typeDescriptor><type name="' + (j ? 'Optional' : 'Recommended') + '"/></typeDescriptor></plugin>';
+    });
     rows = rows.flatMap(row => options.map(([, , changes], j) => ({
       conditions: row.conditions + '<flagDependency flag="choice' + i + '" value="option' + j + '"/>',
       changes: { ...row.changes, ...changes },
     })));
-    return '<group name="' + name + '" type="SelectExactlyOne"><plugins order="Explicit">' +
+    return '<group name="' + escapeXml(name) + '" type="SelectExactlyOne"><plugins order="Explicit">' +
       plugins.join('\n') + '</plugins></group>';
-  });
+  }
+  const steps = Object.entries(mods[project]).map(([page, groups]) =>
+    '<installStep name="' + escapeXml(page) + '"><optionalFileGroups order="Explicit">' +
+    groups.map(groupXml).join('\n') + '</optionalFileGroups></installStep>');
   const patterns = rows.map(({ conditions, changes }, i) => {
     const source = 'Options\\' + i + '.ini';
     const settings = configure(template, changes);
@@ -112,9 +181,8 @@ function build(project, stage, output) {
   });
   writePackage(output, title,
     '<requiredInstallFiles>' + file(asi) + '</requiredInstallFiles>\n' +
-    '<installSteps order="Explicit"><installStep name="Configure ' + title +
-    '"><optionalFileGroups order="Explicit">' + xml.join('\n') + '</optionalFileGroups></installStep></installSteps>\n' +
-    '<conditionalFileInstalls><patterns>' + patterns.join('\n') + '</patterns></conditionalFileInstalls>');
+    '<installSteps order="Explicit">' + steps.join('\n') + '</installSteps>\n' +
+    '<conditionalFileInstalls><patterns>' + patterns.join('\n') + '</patterns></conditionalFileInstalls>', info);
   console.log(title + ': ' + rows.length + ' combinations');
 }
 

@@ -72,6 +72,7 @@ function main(context) {
 
   let managed;
   const refresh = () => api.events.emit('trigger-test-run', checkEvent);
+  context.registerAttributeExtractor(175, require('./previews').previewAttributes);
   let pending;
   async function current() {
     const root = location();

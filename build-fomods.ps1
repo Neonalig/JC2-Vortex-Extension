@@ -11,12 +11,15 @@ try {
         ctest --test-dir $build -C Release --output-on-failure
         $run = "$build/$([guid]::NewGuid())"
         cmake --install $build --config Release --prefix "$run/stage"
-        node "$PSScriptRoot/tools/fomod.js" $project "$run/stage" "$run/package"
         $version = (Select-String "^CMAKE_PROJECT_VERSION:STATIC=(.+)$" "$build/CMakeCache.txt").Matches[0].Groups[1].Value
         $name = (Get-Item "$run/stage/*.asi").BaseName
         if ($name -eq 'JC2ParachuteMomentumFix') { $name = 'JC2-Wingsuit' }
         New-Item -ItemType Directory -Force "$project/releases" | Out-Null
-        $zip = "$project/releases/$name-$version-FOMOD-preview.zip"
+        node "$PSScriptRoot/tools/fomod.js" $project "$run/stage" "$run/package" $name $version
+        if ($name -eq 'JC2-Wingsuit') {
+            Compress-Archive "$run/stage/*" -DestinationPath "$project/releases/$name-$version-standalone-preview.zip" -Force
+        }
+        $zip = "$project/releases/$name-$version-FOMOD-preview2.zip"
         Compress-Archive "$run/package/*" -DestinationPath $zip -Force
         & "$PSScriptRoot/tools/test-fomod.ps1" -Archive $zip
     }

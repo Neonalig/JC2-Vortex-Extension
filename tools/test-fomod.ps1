@@ -7,6 +7,12 @@ $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $Archive))
 try {
     $xml = [xml]::new()
     $xml.Load($zip.GetEntry('fomod/ModuleConfig.xml').Open())
+    $info = [xml]::new()
+    $info.Load($zip.GetEntry('fomod/info.xml').Open())
+    if ($info.fomod.Name -ne $xml.config.moduleName -or !$info.fomod.Author -or !$info.fomod.Description -or
+        !$info.fomod.Version -or !(Split-Path $Archive -Leaf).Contains("-$($info.fomod.Version)-")) {
+        throw "Missing or inconsistent metadata in $Archive"
+    }
     if ($Schema) {
         $null = $xml.Schemas.Add($null, (Resolve-Path $Schema).Path)
         $xml.Validate($null)
@@ -24,6 +30,18 @@ try {
             throw "Expected one default for $($group.name)"
         }
         $count *= $options.Count
+        foreach ($option in $options) {
+            $recommended = $option.typeDescriptor.type.name -eq 'Recommended'
+            if (!$option.description -or ($option.name.Contains('(recommended)') -ne $recommended)) {
+                throw "Check description and label for $($group.name) / $($option.name)"
+            }
+            if ($options.Count -gt 2) {
+                foreach ($other in $options) {
+                    $label = $other.name -replace ' \(.*$', ''
+                    if (!$option.description.Contains("$label - ")) { throw "Missing comparison for $label" }
+                }
+            }
+        }
         $flags = $group.SelectNodes('plugins/plugin/conditionFlags/flag')
         $key = $flags[0].GetAttribute('name')
         if ($choices.ContainsKey($key) -or $flags.Count -ne $options.Count) { throw "Invalid group $key" }

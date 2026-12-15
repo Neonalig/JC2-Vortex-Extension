@@ -170,7 +170,7 @@ test('different JC2 build requires the reviewed hash and a matching backup', { s
 
 test('Vortex registration, installer, deployment and optional dependency flow', async t => {
   const dir = await fixture(t);
-  let game, installer, action, sheet, opened, buttons;
+  let game, installer, action, sheet, opened, buttons, extract;
   const packages = require('./packages.json');
   const record = { state: 'finished', localPath: packages.loader.name, game: ['justcause2'] };
   const mods = {};
@@ -250,6 +250,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   const base = path.resolve(process.env.JC2_PACKAGE || '.');
   require(path.join(base, 'index.js')).default({
     api, registerGame: g => game = g, registerAction: (...args) => action = args[5],
+    registerAttributeExtractor: (_, f) => extract = f,
     registerTest: (key, event, callback) => checks[key] = callback,
     registerInstaller: (...args) => installer = args, once: f => f(),
   });
@@ -259,6 +260,23 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   assert.ok(game.queryArgs.registry.some(r => r.id.endsWith('GOG.com\\Games\\1833855510:path')));
   assert.deepEqual(game.requiredFiles, ['JustCause2.exe', 'archives_win32/pc0.tab']);
   assert.equal(game.queryModPath(), '.');
+  for (const [id, title] of Object.entries({
+    'JC2-Wingsuit': 'Wingsuit', JC2BugFixes: 'JC2 Bug Fixes',
+    JC2FallingControl: 'Falling Control', JC2IndependentTether: 'Independent Tether',
+  })) {
+    const download = { game: [game.id], localPath: id + '-2.1.2-FOMOD-preview2.zip' };
+    const attrs = await extract({ download });
+    assert.equal(attrs.customFileName, title);
+    assert.equal(attrs.category, '2');
+    assert.equal(attrs.author, 'JC2 Modding');
+    assert.equal(attrs.version, '2.1.2');
+    assert.equal(attrs.source, 'user-generated');
+    assert.match(attrs.description, /ASI loader/);
+    assert.deepEqual(await extract({ download, meta: { source: 'nexus' } }), {});
+    assert.deepEqual(await extract({ download: { ...download, game: ['other'] } }), {});
+    assert.deepEqual(await extract({ download: { ...download, modInfo: { nexus: { ids: {} } } } }), {});
+  }
+  assert.deepEqual(await extract({ download: { game: [game.id], localPath: 'other-1.0.0-FOMOD-preview2.zip' } }), {});
   assert.equal((await installer[2]([], 'other')).supported, false);
   assert.equal((await installer[2]([], 'justcause2')).supported, true);
   for (const config of ['fomod/ModuleConfig.xml', 'Wrapper\\FOMOD\\moduleconfig.XML']) {
