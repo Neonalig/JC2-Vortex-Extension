@@ -7,7 +7,7 @@ const { scan } = require('./scan');
 const { dependencyReducer, deployedFiles } = require('./fomod-dependencies');
 const patch = require('./patch');
 const { headers, enable } = require('./pe');
-const { inspectLaunch } = require('./launch-diagnostics');
+const { inspectLaunch, watchLaunches } = require('./launch-diagnostics');
 
 async function fixture(t) {
   await fs.mkdir('build', { recursive: true });
@@ -70,6 +70,44 @@ test('launch diagnostics report a native exit after a long session', async t => 
   assert.deepEqual(result.logs, [log]);
   await fs.utimes(log, new Date(start - 1000), new Date(start - 1000));
   assert.equal(await inspectLaunch({ root, start, stop }), undefined);
+});
+
+test('one failure warning per launch, cleared by deployment, timeout or restart', async t => {
+  const root = await fixture(t);
+  const events = {};
+  const notices = [];
+  let change, pending, current;
+  const api = {
+    events: { on: (event, callback) => events[event] = callback },
+    onStateChange: (_, callback) => change = callback,
+    sendNotification: notice => { current = notice; notices.push(notice); },
+    dismissNotification: id => { if (current?.id === id) current = undefined; },
+  };
+  t.mock.method(global, 'setTimeout', (fn, delay) => pending = { fn, delay });
+  t.mock.method(global, 'clearTimeout', timer => { if (pending === timer) pending = undefined; });
+  watchLaunches(api, () => root, () => root, null, (_, message) => assert.fail(message));
+  const game = { 'justcause2.exe': { started: Date.now() - 4000 } };
+  await fs.writeFile(path.join(root, 'JC2Example.log'), '[1] Native exit 0xC0000005 from JustCause2.exe');
+  change(game, {});
+  await pending.fn();
+  assert.equal(current.message, 'Just Cause 2 failed');
+  events['will-deploy']();
+  change(game, {});
+  assert.equal(current, undefined);
+  assert.equal(pending, undefined);
+  game['justcause2.exe'].started++;
+  change(game, {});
+  const previous = pending;
+  change({}, game);
+  await previous.fn();
+  assert.equal(notices.length, 1);
+  game['justcause2.exe'].started++;
+  change(game, {});
+  await pending.fn();
+  assert.equal(notices.length, 2);
+  assert.equal(pending.delay, 30000);
+  pending.fn();
+  assert.equal(current, undefined);
 });
 
 test('FOMOD dependencies include only present deployment files and loader-visible manual ASIs', async t => {
@@ -151,9 +189,10 @@ test('variant choice applies to the entire matching pair', async () => {
 });
 
 test('framework owns the shared marker, disabled manifests require consent', async () => {
-  const { instructions } = await install(plan(['JC2AssetComposition.asi']));
+  assert.equal((await install(plan(['JC2AssetComposition.asi']))).instructions.length, 1);
+  const { instructions } = await install(plan(['JC2AssetComposition.asi', marker]));
   assert.equal(instructions[1].destination, marker);
-  assert.equal(instructions[1].type, 'generatefile');
+  assert.equal(instructions[1].type, 'copy');
   for (const enabled of [true, false]) {
     const result = await install(plan([marker, 'a.jc2mod.json.disabled']), null, () => enabled);
     assert.equal(result.instructions.length, 1);
@@ -350,7 +389,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
       state.persistent.categories[gameId][id] = value;
     }, setModAttribute: (_, id, key, value) => () => mods[id].attributes[key] = value,
       setModEnabled: (_, id, enabled) => () => profile.modState[id] = { enabled } },
-    util: { DataInvalid: Error, ProcessCanceled: Error,
+    util: { DataInvalid: Error, ProcessCanceled: Error, getVortexPath: () => dir,
       getManifest: async () => ({ targetPath: dir, files: [{ relPath: 'dropzone/radio.dds', source: 'radio' }] }),
       UserCanceled: class extends Error {}, opn: url => opened = url },
   };
@@ -360,11 +399,12 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     return name === 'vortex-api' ? mock : load.call(this, name, ...args);
   });
   const base = path.resolve(process.env.JC2_PACKAGE || '.');
+  let extractImage;
   require(path.join(base, 'index.js')).default({
     api, registerGame: g => game = g, registerAction: (...args) => action = args[5],
     registerAttributeExtractor: (priority, f) => {
-      assert.ok(priority < 10);
-      extract = f;
+      if (priority === 200) extractImage = f;
+      else extract = f;
     },
     registerReducer: (slice, reducer) => {
       assert.deepEqual(slice, ['session', 'plugins']);
@@ -400,56 +440,29 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   for (const name of ['Vehicles', 'Weapons', 'Models and Textures', 'Gameplay', 'Weather and Lighting']) {
     assert.ok(Object.values(categories).some(c => c.name === name && c.parentCategory === '1'));
   }
-  for (const [id, [title, category]] of Object.entries({
-    'JC2-Wingsuit': ['Wingsuit', 'Movement'], JC2BugFixes: ['JC2 Bug Fixes', 'Bug Fixes'],
-    JC2FallingControl: ['Falling Control', 'Movement'], JC2IndependentTether: ['Independent Tether', 'Grappling Hook'],
-    JC2GrappleAimAssist: ['Grapple Aim Assist', 'Grappling Hook'],
-  })) {
-    const download = { game: [game.id], localPath: id + '-2.1.2-FOMOD-preview3.zip' };
-    const attrs = await extract({ download });
-    assert.equal(attrs.customFileName, title);
-    assert.equal(categories[attrs.category].name, category);
-    assert.equal(attrs.author, 'JC2 Modding');
-    assert.equal(attrs.version, '2.1.2');
-    assert.equal(attrs.source, 'user-generated');
-    assert.match(attrs.description, /ASI loader/);
-    assert.deepEqual(await extract({ download, meta: { source: 'nexus' } }), {});
-    assert.deepEqual(await extract({ download: { ...download, game: ['other'] } }), {});
-    assert.deepEqual(await extract({ download: { ...download, modInfo: { nexus: { ids: {} } } } }), {});
-  }
-  for (const [id, version, name, category, controls = false] of [
-    ['JC2-Wingsuit', '1.0.0', 'Wingsuit', 'Movement', true],
-    ['JC2-Parachute-Improvements', '3.0.0', 'Parachute Improvements', 'Movement'],
-    ['JC2-Vehicle-Camera-Modes', '0.1.1', 'Vehicle Camera Modes', 'Vehicles'],
-    ['JC2-Panau-Radio', '0.1.0', 'Panau Radio', 'Audio'],
-    ['JC2-Panau-Radio', '0.1.1', 'Panau Radio', 'Audio', true],
-    ['JC2-Panau-Radio-Example-Stations', '0.1.1', 'Panau Radio Example Stations', 'Audio'],
-    ['JC2-Panau-Radio-JC4-Stations', '0.1.11', 'Panau Radio - JC4 Stations', 'Audio'],
-    ['JC2-Panau-Radio-JC4-Theme', '0.1.11', 'Panau Radio - JC4 Theme', 'Audio'],
-    ['PanauRadio-JC4-Importer', '0.1.11', 'Panau Radio - JC4 Importer', 'Utilities'],
-    ['JC2-Panau-Map-Tools', '0.1.1', 'Panau Map Tools', 'User Interface'],
-    ['JC2-Black-Market-Weapon-Icons', '0.1.1', 'Black Market Weapon Icons', 'User Interface'],
-  ]) {
-    for (const suffix of ['', '-preview', '-FOMOD-preview', '-manual-preview']) {
-      const localPath = id + '-' + version + suffix + '.zip';
-      const attrs = await extract({ download: { game: [game.id], localPath } });
-      assert.equal(attrs.customFileName, name);
-      assert.equal(attrs.version, suffix === '-preview' ? version + '-preview' : version);
-      assert.equal(categories[attrs.category].name, category);
-      assert.equal(/Asset Composition/.test(attrs.description), controls);
-    }
-  }
-  for (const pack of ['Theme', 'Stations']) {
-    const localPath = 'Panau-Radio-JC4-' + pack + ' (2).zip';
-    const attrs = await extract({ download: { game: [game.id], localPath } });
-    assert.equal(attrs.customFileName, 'Panau Radio - JC4 ' + pack);
-    assert.equal(attrs.version, undefined);
-    assert.equal(categories[attrs.category].name, 'Audio');
-  }
-  const framework = await extract({ download: { game: [game.id], localPath: 'JC2-Asset-Composition-0.3.1.zip' } });
-  assert.equal(categories[framework.category].name, 'Frameworks');
-  const enhanced = await extract({ download: { game: [game.id], localPath: 'JC2-Enhanced-Edition-Active-FOMOD.zip' } });
-  assert.equal(categories[enhanced.category].name, 'Overhauls');
+  const download = { game: [game.id], localPath: 'Renamed download (2).zip' };
+  const folder = path.join(dir, 'wrapper', 'FOMOD');
+  await fs.mkdir(folder, { recursive: true });
+  await fs.copyFile('gameart.jpg', path.join(folder, 'Cover.jpg'));
+  await fs.writeFile(path.join(folder, 'ModuleConfig.xml'),
+    '<config><moduleImage path="fomod\\cover.jpg"/></config>');
+  await fs.writeFile(path.join(folder, 'Info.xml'), '<fomod><Name>Music &amp; Talk</Name>' +
+    '<Author>Test</Author><Version>3.5-preview</Version><Description><![CDATA[Music & more]]></Description>' +
+    '<Groups><element>Unknown</element><element>Audio</element></Groups></fomod>');
+  require('node:child_process').execFileSync('tar', ['-a', '-cf', download.localPath, 'wrapper'], { cwd: dir });
+  assert.deepEqual(await extract({ download }), {
+    name: 'Music & Talk', customFileName: 'Music & Talk', author: 'Test', version: '3.5-preview',
+    description: 'Music & more', shortDescription: 'Music & more', category: '4', source: 'user-generated',
+  });
+  const { pictureUrl } = await extractImage({ download });
+  assert.deepEqual(await fs.readFile(new URL(pictureUrl)), await fs.readFile('gameart.jpg'));
+  assert.deepEqual(await extractImage({ download, meta: { pictureUrl: 'existing' } }), {});
+  assert.deepEqual(await extractImage({ download, meta: { source: 'nexus' } }), {});
+  assert.deepEqual(await extract({ download, meta: { source: 'nexus' } }), {});
+  assert.deepEqual(await extract({ download: { ...download, game: ['other'] } }), {});
+  assert.deepEqual(await extract({ download: { ...download, modInfo: { nexus: { ids: {} } } } }), {});
+  await fs.writeFile(path.join(dir, download.localPath), 'broken archive');
+  assert.deepEqual(await extract({ download }), {});
   const refreshed = { 1: { name: 'Just Cause 2' }, 5: { name: 'My Textures' }, 25: { name: 'Performance' } };
   state.persistent.categories.justcause2 = refreshed;
   events['update-categories']('other');

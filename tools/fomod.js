@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert/strict');
 
-const { metadata } = require('../previews');
+const { metadata } = require('./metadata');
 
 function controls(composition, standalone) {
   return ['Controls Integration', [

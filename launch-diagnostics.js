@@ -89,8 +89,9 @@ async function inspectLaunch({ root, vortexLog, start, stop, localAppData, progr
   ]);
   const dumps = [...localDumps, ...gameDumps.flat()];
   const reports = [...localReports, ...sharedReports];
-  const grappleLog = logs.find(file => path.basename(file).toLowerCase() === 'jc2grappleaimassist.log');
-  const nativeExit = [...(await tail(grappleLog)).matchAll(/^\[\d+\] Native exit 0x([0-9a-f]{8}) from .+/gmi)].pop();
+  const nativeExit = (await Promise.all(logs.map(async file =>
+    [...(await tail(file)).matchAll(/^\[\d+\] Native exit 0x([0-9a-f]{8}) from .+/gmi)].pop()
+  ))).find(Boolean);
   const code = nativeExit?.[1].toLowerCase() ?? childExit(log, start, stop);
   const early = stop - start <= shortLaunch;
   if (!dumps.length && !reports.length && !nativeExit && code !== fatalStartup && !early) return;
@@ -99,31 +100,52 @@ async function inspectLaunch({ root, vortexLog, start, stop, localAppData, progr
 
 function watchLaunches(api, getRoot, getUserData, open, log) {
   if (typeof api.onStateChange !== 'function') return;
+  const id = 'jc2-launch-diagnostics';
+  let lastStart = -1;
+  let timer;
+  let generation = 0;
+  function clear() {
+    generation++;
+    clearTimeout(timer);
+    api.dismissNotification(id);
+  }
+  clear();
+  for (const event of ['will-deploy', 'will-deploy-single-mod', 'will-purge', 'profile-will-change', 'gamemode-activated'])
+    api.events.on(event, clear);
   api.onStateChange(['session', 'base', 'toolsRunning'], (previous, current) => {
     const key = exe.toLowerCase();
+    if (current?.[key] && !previous?.[key]) clear();
     const stopped = previous?.[key];
     const root = getRoot();
     if (!root || !stopped || current?.[key] || !Number.isFinite(stopped.started) ||
         (stopped.exePath && path.resolve(stopped.exePath).toLowerCase() !== path.resolve(root, exe).toLowerCase())) return;
 
+    if (stopped.started <= lastStart) return;
+    lastStart = stopped.started;
+    clear();
+    const run = generation;
     const stop = Date.now();
     const userData = getUserData();
     const vortexLog = userData && path.join(userData, 'vortex.log');
-    setTimeout(async () => {
+    timer = setTimeout(async () => {
       try {
         const result = await inspectLaunch({
           root, vortexLog, start: stopped.started, stop,
           localAppData: process.env.LOCALAPPDATA, programData: process.env.ProgramData ?? process.env.PROGRAMDATA,
         });
-        if (!result || getRoot() !== root) return;
+        if (!result || getRoot() !== root || generation !== run) return;
         const confirmed = result.dumps.length || result.reports.length || result.nativeExit || result.code === fatalStartup;
         api.sendNotification({
-          id: 'jc2-launch-diagnostics',
+          id,
           type: 'warning',
           message: confirmed ? 'Just Cause 2 failed' : 'Just Cause 2 closed shortly after launch',
-          actions: [{ title: 'View Diagnostics', action: () => showDiagnostics(api, open, result).catch(error =>
-            log('warn', 'Could not open JC2 launch diagnostics', { error: error.message })) }],
+          actions: [{ title: 'View Diagnostics', action: () => {
+            clear();
+            return showDiagnostics(api, open, result).catch(error =>
+              log('warn', 'Could not open JC2 launch diagnostics', { error: error.message }));
+          } }],
         });
+        timer = setTimeout(clear, 30_000);
       } catch (error) {
         log('warn', 'Could not check for JC2 launch diagnostics', { error: error.message });
       }
@@ -135,7 +157,7 @@ async function showDiagnostics(api, open, { root, vortexLog, logs, dumps, report
   const text = [
     code === fatalStartup ? 'JC2 exited in its Steam wrapper (0x8000DEAD).' :
       code && !nativeExit ? 'Vortex recorded a child process exit during this run (0x' + code.toUpperCase() + ').' : null,
-    nativeExit ? 'Grapple Aim Assist exit trace\n' + nativeExit : null,
+    nativeExit ? 'Native exit trace\n' + nativeExit : null,
     dumps.length ? 'Dumps\n' + dumps.join('\n') : 'No new JC2 dump was found.',
     reports.length ? 'Windows Error Reporting\n' + reports.join('\n') : null,
     logs.length ? 'Game logs updated during this run\n' + logs.join('\n') : null,

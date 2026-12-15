@@ -5,7 +5,7 @@ const { scan } = require('./scan');
 const { restoreLegacy } = require('./patch');
 const { setupMods, descriptions } = require('./setup');
 const { ensureCategories } = require('./categories');
-const { previewAttributes } = require('./previews');
+const { fomodAttributes, localThumbnails } = require('./fomod-info');
 const { dependencyReducer, deployedFiles, update: updateFomodFiles } = require('./fomod-dependencies');
 const { watchLaunches } = require('./launch-diagnostics');
 const packages = require('./packages.json');
@@ -77,8 +77,17 @@ function main(context) {
 
   let managed;
   const refresh = () => api.events.emit('trigger-test-run', checkEvent);
-  // Vortex merges higher priorities first. Apply local package metadata after filename guesses.
-  context.registerAttributeExtractor(5, input => previewAttributes(input, api.getState()));
+  const covers = () => path.join(util.getVortexPath('userData'), 'jc2-covers');
+  const attributes = input => fomodAttributes(input, api.getState(), selectors.downloadPathForGame, covers());
+  // Vortex merges higher priorities first. Specific images win over the installer cover.
+  context.registerAttributeExtractor(200, async input => {
+    const { pictureUrl } = await attributes(input);
+    return pictureUrl ? { pictureUrl } : {};
+  });
+  context.registerAttributeExtractor(5, async input => {
+    const { pictureUrl, ...metadata } = await attributes(input);
+    return metadata;
+  });
   let pending;
   async function current() {
     const root = location();
@@ -174,6 +183,7 @@ function main(context) {
   });
   context.registerAction('mod-icons', 95, 'settings', { pinned: false }, 'Check Setup', inspect, active);
   context.once(() => {
+    localThumbnails(api, covers(), active);
     managed = setupMods(api, { selectors, actions, util });
     watchLaunches(api, () => active() ? location() : undefined, () => util.getVortexPath('userData'), util.opn, log);
     let deploymentGeneration = 0;

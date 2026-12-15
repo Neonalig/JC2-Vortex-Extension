@@ -1,6 +1,6 @@
 # Just Cause 2 Support for Vortex
 
-Steam and GOG Complete Edition. Preview for Vortex 2.11.
+Steam and GOG Complete Edition. Preview for Vortex 2.12.
 
 Vortex checks Steam libraries, GOG installations and Windows registry entries. The original DVD uses Steam. Select the desired copy manually if both editions are installed. GOG detection uses the public install manifest. Gameplay testing and native plugin compatibility on GOG remain unverified.
 
@@ -57,7 +57,7 @@ For setup failures, include the JC2 setup check entries from vortex.log and the 
 
 ## Launch diagnostics
 
-When Vortex sees a quick close, a fresh JC2 crash report or an exit recorded by Grapple Aim Assist, it offers **View Diagnostics**. The dialog points to updated mod logs, the Vortex log, and any available Windows report or dump. The Grapple Aim Assist preview log can include the exit stack even when Windows leaves no dump.
+A quick close, fresh JC2 crash report or native exit trace in a JC2 log triggers **View Diagnostics** once per launch. The notice clears after 30 seconds, on opening diagnostics, or when you deploy, switch profiles or launch again.
 
 Launch monitoring follows the JC2 process tracked by Vortex. A quick close can also be a normal exit. The extension reads existing reports and dumps without creating or sending them.
 
@@ -69,11 +69,11 @@ Each ZIP supports Vortex and manual installation. For a manual install, extract 
 
 Run `build-fomods.ps1` with PowerShell 7.4, Node 22, CMake and MSVC Win32 to package sibling ASI projects. Use `-Project Wingsuit` to build just one. Choose one configuration per run. `-Configuration Release` offers Diagnostic Logging and defaults it off. `-Configuration Debug` sets logging in the preview INI. Most previews enable logging. Panau Radio defaults it off. Each ZIP appears in the corresponding `releases` folder. Reinstall in Vortex to change installer options.
 
-Set `VCPKG_ROOT` for Asset Composition. The framework ships as a plain ZIP. Asset-only mods and radio station packs use their own tools.
+Set `VCPKG_ROOT` for Asset Composition. Version 0.4.1 includes the enable marker and a required-files FOMOD. Deploy the framework before installing dependent mods. When reinstalling an older framework archive, supply its missing marker manually or upgrade.
 
 Recommended choices match the standalone settings. Vanilla marks the original game behaviour for that option. Parachute Improvements defaults to Glide Carry, Stock Pull and native Reel In. Wingsuit defaults to standard flight with the booster off.
 
-Keep the ZIP names intact for local Vortex metadata. Each package also includes the mod name, version, author and description in `fomod/info.xml`. Nexus downloads use listing metadata.
+Local ZIPs supply their name, version, author, description and category through `fomod/info.xml`. Use `Groups/element` for the category name. A local PNG, JPEG or WebP in `ModuleConfig.xml` under `moduleImage` supplies the fallback cover. Nexus downloads retain listing metadata. Renaming a ZIP is safe. Reinstall previously added archives to refresh their metadata.
 
 The Wingsuit, Independent Tether and Panau Radio FOMODs recommend Asset Composition when both its ASI and `JC2AssetComposition/compose.enabled` are deployed. Otherwise they recommend Standalone. The extension supplies the file list. Each installer defines its own choices and defaults.
 
@@ -112,11 +112,11 @@ The extension adds local JC2 categories on activation and after Nexus category r
 | JC2 Asset Composition | Frameworks |
 | JC2 4 GB Patch | Performance |
 | Ultimate ASI Loader | Utilities |
-| Enhanced Edition Active FOMOD | Overhauls |
+| Panau Radio and station packs | Audio |
 
 ## Build
 
-Run build.ps1 with PowerShell 7. The offline build writes the support ZIP to releases/. The stylesheet targets the JC2 Nexus tile and thumbnail in Vortex 2.11 using the [Steam library capsule and app icon](https://steamdb.info/app/8190/info/). The game logo remains available as a fallback.
+Run `npm ci --ignore-scripts` once, then `build.ps1` with PowerShell 7. The offline build writes the support ZIP to releases/. The stylesheet targets the JC2 Nexus tile and thumbnail in Vortex 2.11 using the [Steam library capsule and app icon](https://steamdb.info/app/8190/info/). The game logo remains available as a fallback.
 
 Run node --test test.js with Node 22. Set JC2_STOCK to a clean supported executable, JC2_PACKAGE to an extracted extension directory, JC2_LOADER to the official 9.7.4 Win32 ZIP and JC2_DLL to its extracted dinput8.dll for the simulated deployment tests.
 

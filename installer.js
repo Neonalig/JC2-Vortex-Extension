@@ -93,9 +93,6 @@ async function install(groups, choose, activate) {
     }
     instructions.push({ type: 'copy', source, destination });
   }
-  if (groups.has('jc2assetcomposition.asi') && !groups.has(marker)) {
-    instructions.push({ type: 'generatefile', destination: marker, data: Buffer.alloc(0) });
-  }
   return { instructions };
 }
 

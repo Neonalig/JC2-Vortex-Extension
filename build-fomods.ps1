@@ -51,15 +51,14 @@ try {
         if ($repo -eq 'Asset Composition') { $name = 'JC2-Asset-Composition' }
         New-Item -ItemType Directory -Force "$repo/releases" | Out-Null
         $zip = "$run/$name-$packageVersion.zip"
-        $package = "$run/stage"
-        if ($repo -ne 'Asset Composition') {
+        $package = "$run/package"
+        if ($repo -eq 'Asset Composition') {
+            node "$PSScriptRoot/tools/fomod.js" --assets $repo "$run/stage" $package $name $packageVersion
+        } else {
             node "$PSScriptRoot/tools/fomod.js" $repo "$run/stage" "$run/package" $name $packageVersion
-            $package = "$run/package"
         }
         Compress-Archive "$package/*" -DestinationPath $zip
-        if ($repo -ne 'Asset Composition') {
-            & "$PSScriptRoot/tools/test-fomod.ps1" -Archive $zip -Schema $schemaPath -Unified
-        }
+        & "$PSScriptRoot/tools/test-fomod.ps1" -Archive $zip -Schema $schemaPath -Unified:($repo -ne 'Asset Composition')
         Move-Item -LiteralPath $zip -Destination "$repo/releases" -Force
         Write-Output "$repo/releases/$(Split-Path -Leaf $zip)"
     }
