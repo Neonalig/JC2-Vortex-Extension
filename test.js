@@ -657,6 +657,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   const dll = path.join(dir, 'dinput8.dll');
   const backup = exe + '.vortex_backup';
   let choice = 'Close', existing = false, triggered = 0;
+  let confirmDXVK = false, downloads = 0, deployments = 0;
   async function deploy() {
     await hooks['will-deploy'](profile.id);
     for (const mod of Object.values(mods)) {
@@ -682,9 +683,11 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
         triggered++;
       } else if (name === 'start-download') {
         const [urls, info, file, callback, mode, options] = args;
-        assert.deepEqual(urls, [packages.loader.url]);
+        downloads++;
+        const pkg = choice === 'Create DXVK Mod' ? packages.dxvk : packages.loader;
+        assert.deepEqual(urls, [pkg.url]);
         assert.equal(info.game, game.id);
-        assert.equal(file, packages.loader.name);
+        assert.equal(file, pkg.name);
         assert.equal(mode, 'never');
         assert.equal(options.allowInstall, false);
         if (existing) callback({ name: 'AlreadyDownloaded', downloadId: 'downloaded' });
@@ -699,6 +702,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
         done(null);
       } else {
         assert.equal(name, 'deploy-mods');
+        deployments++;
         deploy().then(() => done(null), done);
       }
       return true;
@@ -706,6 +710,10 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     showDialog: async (_, title, body, actions) => {
       buttons = actions.map(a => a.label);
       assert.ok(buttons.includes(choice));
+      if (title === 'Create DXVK Mod') {
+        assert.match(body.text, /disabled mod/);
+        if (!confirmDXVK) return { action: 'Cancel' };
+      }
       return { action: choice };
     },
     showErrorNotification: (_, err) => { throw err; },
@@ -929,6 +937,54 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     await fs.writeFile(exe, 'changed build');
     await assert.rejects(deploy(), /changed/);
     assert.equal(await fs.readFile(exe, 'utf8'), 'changed build');
+  }
+  assert.equal(checks['justcause2-dxvk'], undefined);
+  const before = { downloads, deployments };
+  const wrapper = path.join(dir, 'dxgi.dll');
+  await fs.writeFile(wrapper, 'custom wrapper');
+  choice = 'Close';
+  await action();
+  assert.ok(!buttons.includes('Create DXVK Mod'));
+  await fs.unlink(wrapper);
+  choice = 'Create DXVK Mod';
+  await action();
+  assert.equal(downloads, before.downloads);
+  confirmDXVK = true;
+  record.localPath = packages.dxvk.name;
+  const dxvkArchive = path.join(dir, record.localPath);
+  await fs.writeFile(dxvkArchive, 'invalid');
+  await assert.rejects(action(), /verification failed/);
+  const dxvkId = 'jc2-dxvk-' + packages.dxvk.version;
+  assert.equal(mods[dxvkId], undefined);
+  if (process.env.JC2_DXVK) {
+    await fs.copyFile(process.env.JC2_DXVK, dxvkArchive);
+    await action();
+    const dxvk = mods[dxvkId];
+    assert.equal(dxvk.attributes.jc2Setup, 'dxvk');
+    assert.equal(dxvk.attributes.category, '25');
+    assert.equal(dxvk.attributes.version, packages.dxvk.version);
+    assert.ok(dxvk.attributes.pictureUrl);
+    assert.equal(profile.modState[dxvkId].enabled, false);
+    assert.equal(deployments, before.deployments);
+    choice = 'Close';
+    await action();
+    assert.ok(!buttons.includes('Create DXVK Mod'));
+    const source = path.join(staging, dxvk.installationPath);
+    assert.deepEqual((await fs.readdir(source)).sort(), Object.keys(packages.dxvk.files).sort());
+    for (const [file, hash] of Object.entries(packages.dxvk.files)) {
+      assert.equal(patch.hash(await fs.readFile(path.join(source, file))), hash);
+      await assert.rejects(fs.stat(path.join(dir, file)), { code: 'ENOENT' });
+    }
+    await hooks['will-deploy-single-mod'](game.id, dxvkId, true);
+    profile.modState[dxvkId] = { enabled: true };
+    await fs.writeFile(wrapper, 'custom wrapper');
+    await assert.rejects(hooks['will-deploy'](profile.id), /graphics wrapper/);
+    assert.equal(profile.modState[dxvkId].enabled, false);
+    assert.equal(await fs.readFile(wrapper, 'utf8'), 'custom wrapper');
+    await fs.copyFile(path.join(source, 'dxgi.dll'), wrapper);
+    await hooks['will-deploy-single-mod'](game.id, dxvkId, true);
+    await fs.writeFile(path.join(source, 'dxgi.dll'), 'changed');
+    await assert.rejects(hooks['will-deploy-single-mod'](game.id, dxvkId, true), /DXVK changed/);
   }
   if (process.env.JC2_PACKAGE) {
     assert.deepEqual((await fs.readdir(path.join(base, 'artwork'))).sort(),

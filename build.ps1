@@ -6,7 +6,7 @@ try {
     $artwork = New-Item -ItemType Directory "$stage/artwork"
     Copy-Item artwork/4gb-patch-cover.png,artwork/ultimate-asi-loader-cover.png -Destination $artwork
     New-Item -ItemType Directory -Force releases | Out-Null
-    Copy-Item index.js,installer.js,patch.js,pe.js,scan.js,setup.js,fomod-info.js,fomod-dependencies.js,launch-diagnostics.js,categories.js,info.json,packages.json,gameart.jpg,LICENSE -Destination $stage
+    Copy-Item index.js,installer.js,patch.js,pe.js,scan.js,setup.js,dxvk.js,fomod-info.js,fomod-dependencies.js,launch-diagnostics.js,categories.js,info.json,packages.json,gameart.jpg,LICENSE -Destination $stage
     foreach ($module in 'yauzl','pend','sax') {
         $targetDir = New-Item -ItemType Directory -Force "$stage/node_modules/$module"
         Get-ChildItem "node_modules/$module" -Exclude README.md,test.js | Copy-Item -Destination $targetDir -Recurse

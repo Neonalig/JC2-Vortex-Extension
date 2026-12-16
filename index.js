@@ -9,12 +9,14 @@ const { fomodAttributes, localThumbnails } = require('./fomod-info');
 const { dependencyReducer, deployedFiles, update: updateFomodFiles } = require('./fomod-dependencies');
 const { watchLaunches } = require('./launch-diagnostics');
 const packages = require('./packages.json');
+const { wrappers } = require('./dxvk');
 
 const id = 'justcause2';
 const exe = 'JustCause2.exe';
 const checkEvent = 'jc2-setup-check';
 const generatePatch = 'Generate Patch';
 const installLoader = 'Install ASI Loader';
+const createDXVK = 'Create DXVK Mod';
 
 async function installMod(api, files) {
   let groups;
@@ -122,10 +124,17 @@ function main(context) {
             (!result.build ? '\n\nUnrecognized JC2 build. Only continue if you trust this copy.\nSHA-256: ' + result.digest : ''),
         }, [{ label: 'Cancel' }, { label: generatePatch }]);
         if (confirm.action !== generatePatch) return;
+      } else if (kind === 'dxvk') {
+        if (managed.existing(kind) || (await wrappers(root)).length) return;
+        const confirm = await api.showDialog('question', createDXVK, {
+          text: descriptions.dxvk + '\n\nDownload DXVK ' + packages.dxvk.version +
+            ' from GitHub and create a disabled mod? Enable DXVK and deploy from Mods to try Vulkan.',
+        }, [{ label: 'Cancel' }, { label: createDXVK }]);
+        if (confirm.action !== createDXVK) return;
       } else if (result.loader !== 'Missing') return;
       if (!sameProfile()) return;
       await managed.install(kind, root, result);
-      log('info', 'JC2 setup mod deployed and verified', { kind });
+      log('info', kind === 'dxvk' ? 'JC2 DXVK mod staged' : 'JC2 setup mod deployed and verified', { kind });
     } finally {
       refresh();
     }
@@ -156,13 +165,19 @@ function main(context) {
     if (!result.composer && result.needsFramework) buttons.push({ label: 'Find Framework' });
     if (result.patch === 'Available') buttons.push({ label: generatePatch });
     if (result.patch === 'Patched (restorable)') buttons.push({ label: 'Restore Original' });
+    const graphics = await wrappers(root);
+    const dxvk = managed.existing('dxvk');
+    if (!graphics.length && !dxvk) buttons.push({ label: createDXVK });
+    const status = dxvk ? 'Manage DXVK on the Mods page' :
+      graphics.length ? 'Existing graphics files: ' + graphics.join(', ') : 'Optional';
     const { action } = await api.showDialog('info', 'Just Cause 2 Setup', {
-      text: result.report,
+      text: result.report + '\n\nDXVK (Vulkan): ' + status,
     }, buttons);
     if (!active() || root !== location()) return;
     if (action === 'Open Dropzone') return util.opn(path.join(root, 'dropzone'));
     if (action === 'Find Framework') return util.opn(packages.frameworkUrl);
     if (action === installLoader) return fix('loader', root);
+    if (action === createDXVK) return fix('dxvk', root);
     if (action === generatePatch) return fix('patch', root);
     if (action === 'Restore Original') {
       const confirm = await api.showDialog('question', action, {

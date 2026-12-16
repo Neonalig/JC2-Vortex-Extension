@@ -2,16 +2,19 @@ const path = require('path');
 const fs = require('fs').promises;
 const { prepare, hash, inspect } = require('./patch');
 const { scan } = require('./scan');
-const { loader } = require('./packages.json');
+const { loader, dxvk } = require('./packages.json');
+const vulkan = require('./dxvk');
 const { categoryId } = require('./categories');
 const { cacheCover } = require('./fomod-info');
 
 const game = 'justcause2';
 const exe = 'JustCause2.exe';
 const loaderUrl = 'https://github.com/ThirteenAG/Ultimate-ASI-Loader';
+const dxvkUrl = 'https://github.com/doitsujin/dxvk';
 const descriptions = {
   patch: "On 64-bit Windows, the 4 GB patch raises JC2's memory limit from 2 GB to 4 GB. This can reduce out-of-memory crashes with high-resolution textures.",
   loader: 'Ultimate ASI Loader lets ASI plugins run custom code inside Just Cause 2. This allows mods to change gameplay mechanics and fix engine bugs.',
+  dxvk: 'DXVK translates Direct3D 10 to Vulkan. Windows support is unofficial. Requires a compatible GPU and driver. Performance and overlay compatibility vary.',
 };
 
 function request(api, event, ...args) {
@@ -21,14 +24,14 @@ function request(api, event, ...args) {
   });
 }
 
-async function download(api, selectors) {
+async function download(api, selectors, pkg) {
   const downloadId = await new Promise((resolve, reject) => {
     const done = (err, key) => {
       if (err?.name === 'AlreadyDownloaded' && err.downloadId) resolve(err.downloadId);
       else if (err) reject(err);
       else resolve(key);
     };
-    if (!api.events.emit('start-download', [loader.url], { game }, loader.name, done, 'never', { allowInstall: false })) {
+    if (!api.events.emit('start-download', [pkg.url], { game }, pkg.name, done, 'never', { allowInstall: false })) {
       reject(new Error('Vortex download manager is unavailable.'));
     }
   });
@@ -36,13 +39,14 @@ async function download(api, selectors) {
   const record = state.persistent.downloads.files[downloadId];
   if (!record?.localPath || record.state !== 'finished' || !record.game?.includes(game) ||
       path.basename(record.localPath) !== record.localPath) {
-    throw new Error('Loader download incomplete. Check Vortex Downloads.');
+    throw new Error(pkg.name + ' download incomplete. Check Vortex Downloads.');
   }
   const archive = path.join(selectors.downloadPathForGame(state, game), record.localPath);
-  if (hash(await fs.readFile(archive)) !== loader.sha256) {
-    throw new Error('Loader verification failed. Remove the archive from Downloads and retry.');
+  const data = await fs.readFile(archive);
+  if (hash(data) !== pkg.sha256) {
+    throw new Error(pkg.name + ' verification failed. Remove the archive from Downloads and retry.');
   }
-  return downloadId;
+  return { downloadId, data };
 }
 
 function setupMods(api, { selectors, actions, util, log }, coverFolder) {
@@ -55,11 +59,12 @@ function setupMods(api, { selectors, actions, util, log }, coverFolder) {
 
   async function addCover(mod) {
     const kind = mod?.attributes?.jc2Setup;
-    if (mod.attributes?.pictureUrl || (kind !== 'patch' && kind !== 'loader')) return;
-    const file = kind === 'patch' ? '4gb-patch-cover.png' : 'ultimate-asi-loader-cover.png';
+    if (mod.attributes?.pictureUrl || !['patch', 'loader', 'dxvk'].includes(kind)) return;
+    const file = kind === 'dxvk' ? 'gameart.jpg' : path.join('artwork',
+      kind === 'patch' ? '4gb-patch-cover.png' : 'ultimate-asi-loader-cover.png');
     try {
-      const data = await fs.readFile(path.join(__dirname, 'artwork', file));
-      const url = await cacheCover(coverFolder, data, '.png');
+      const data = await fs.readFile(path.join(__dirname, file));
+      const url = await cacheCover(coverFolder, data, path.extname(file));
       const current = api.getState().persistent.mods[game]?.[mod.id];
       if (current?.attributes?.jc2Setup === kind && !current.attributes.pictureUrl)
         api.store.dispatch(actions.setModAttribute(game, mod.id, 'pictureUrl', url));
@@ -71,7 +76,7 @@ function setupMods(api, { selectors, actions, util, log }, coverFolder) {
   const refreshCovers = () => Promise.all(mods().filter(mod => mod.attributes?.jc2Setup).map(addCover));
 
   function metadata(kind, name, modSize) {
-    const category = categoryId(api.getState(), kind === 'patch' ? 'Performance' : 'Utilities');
+    const category = categoryId(api.getState(), kind === 'loader' ? 'Utilities' : 'Performance');
     return {
       name, customFileName: name, category, modSize, jc2Setup: kind,
       description: descriptions[kind], installTime: new Date(),
@@ -91,12 +96,14 @@ function setupMods(api, { selectors, actions, util, log }, coverFolder) {
   async function guard(p, singleId) {
     if (p?.gameId !== game) return;
     for (const mod of mods()) {
-      if (mod.attributes?.jc2Setup !== 'patch' || !(singleId ? mod.id === singleId : enabled(p, mod))) continue;
+      const kind = mod.attributes?.jc2Setup;
+      if (!['patch', 'dxvk'].includes(kind) || !(singleId ? mod.id === singleId : enabled(p, mod))) continue;
       try {
-        await validatePatch(mod, location());
+        if (kind === 'dxvk') await vulkan.validate(staged(mod), location());
+        else await validatePatch(mod, location());
       } catch (err) {
         api.store.dispatch(actions.setModEnabled(p.id, mod.id, false));
-        api.showErrorNotification('JC2 patch disabled', err, { allowReport: false });
+        api.showErrorNotification(kind === 'dxvk' ? 'DXVK disabled' : 'JC2 patch disabled', err, { allowReport: false });
         throw new util.ProcessCanceled(err.message);
       }
     }
@@ -107,6 +114,33 @@ function setupMods(api, { selectors, actions, util, log }, coverFolder) {
     if (gameId === game && enable !== false) await guard(profile(), modId);
   });
 
+  async function create(mod, files, ensureActive) {
+    if (mods().some(m => m.id === mod.id)) throw new Error('The mod staging path is already used.');
+    const dir = staged(mod);
+    await fs.mkdir(dir);
+    const written = [];
+    try {
+      for (const [name, data] of Object.entries(files)) {
+        const file = path.join(dir, name);
+        const handle = await fs.open(file, 'wx');
+        written.push(file);
+        try {
+          await handle.writeFile(data);
+        } finally {
+          await handle.close();
+        }
+      }
+      ensureActive();
+      await request(api, 'create-mod', game, mod);
+    } catch (err) {
+      if (!mods().some(m => m.id === mod.id)) {
+        for (const file of written) await fs.rm(file, { force: true });
+        await fs.rmdir(dir);
+      }
+      throw err;
+    }
+  }
+
   async function install(kind, root, result) {
     const p = profile();
     const ensureActive = () => {
@@ -114,6 +148,28 @@ function setupMods(api, { selectors, actions, util, log }, coverFolder) {
     };
     ensureActive();
     let mod = existing(kind);
+    if (kind === 'dxvk') {
+      if (mod) return;
+      const { data } = await download(api, selectors, dxvk);
+      ensureActive();
+      const files = await vulkan.extract(data);
+      if ((await vulkan.wrappers(root)).length) throw new Error('A graphics wrapper is already installed.');
+      ensureActive();
+      const id = 'jc2-dxvk-' + dxvk.version;
+      const size = Object.values(files).reduce((sum, dll) => sum + dll.length, 0);
+      mod = {
+        id, type: '', state: 'installed', installationPath: id,
+        attributes: {
+          ...metadata(kind, 'DXVK', size),
+          author: 'doitsujin', version: dxvk.version, variant: 'Win32',
+          homepage: dxvkUrl, source: 'website', url: dxvkUrl,
+        },
+      };
+      await create(mod, files, ensureActive);
+      api.store.dispatch(actions.setModEnabled(p.id, mod.id, false));
+      await addCover(mod);
+      return;
+    }
     if (kind === 'patch') {
       const current = await inspect(root);
       if (current.patch !== 'Available' || result.digest !== current.digest) throw new Error('Run Check Setup again.');
@@ -121,7 +177,6 @@ function setupMods(api, { selectors, actions, util, log }, coverFolder) {
         const data = await prepare(root, current.digest);
         ensureActive();
         const id = 'jc2-4gb-' + current.digest.slice(0, 16);
-        if (mods().some(m => m.id === id)) throw new Error('The patch staging path is already used.');
         mod = {
           id, type: '', state: 'installed', installationPath: id,
           attributes: {
@@ -131,25 +186,13 @@ function setupMods(api, { selectors, actions, util, log }, coverFolder) {
             jc2Original: current.digest, jc2Patched: hash(data),
           },
         };
-        const dir = staged(mod);
-        await fs.mkdir(dir);
-        try {
-          await fs.writeFile(path.join(dir, exe), data, { flag: 'wx' });
-          ensureActive();
-          await request(api, 'create-mod', game, mod);
-        } catch (err) {
-          if (!mods().some(m => m.id === id)) {
-            await fs.rm(path.join(dir, exe), { force: true });
-            await fs.rmdir(dir);
-          }
-          throw err;
-        }
+        await create(mod, { [exe]: data }, ensureActive);
       }
       await validatePatch(mod, root);
     } else {
       let newInstall = false;
       if (!mod) {
-        const archive = await download(api, selectors);
+        const { downloadId: archive } = await download(api, selectors, loader);
         ensureActive();
         const installed = mods().find(m => m.archiveId === archive);
         newInstall = !installed;
