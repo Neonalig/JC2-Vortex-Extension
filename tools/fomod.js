@@ -4,11 +4,11 @@ const assert = require('assert/strict');
 
 const { metadata } = require('./metadata');
 
-function controls(composition, standalone) {
+function controls(composition, standalone, required = true) {
   return ['Controls Integration', [
     ['Asset Composition', composition, {}, false, true],
-    ['Standalone', standalone, {}, false, false],
-  ], 'Asset Composition is installed separately.', ['JC2AssetComposition.asi', 'JC2AssetComposition\\compose.enabled']];
+    [required ? 'Default Keys' : 'Standalone', standalone, {}, false, false],
+  ], required ? 'Requires Asset Composition 0.7.5 even with default keys.' : 'Asset Composition is installed separately.', ['JC2AssetComposition.asi', 'JC2AssetComposition\\compose.enabled']];
 }
 
 function toggle(name, key, on, off, vanilla = false, recommended = true) {
@@ -162,7 +162,7 @@ const mods = {
         'Join broadcasts in progress. Stations keep playing while you are away.',
         'Start a new song or announcement when changing stations.', null),
       controls('Add Tune Radio to vehicle key maps and Radio Volume to Audio settings with Asset Composition 0.4.0.',
-        'Use Left Arrow to tune the radio and hold it to turn the radio off.'),
+        'Use Left Arrow to tune the radio and hold it to turn the radio off.', false),
     ],
   },
 };

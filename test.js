@@ -278,11 +278,15 @@ test('exit dumps report the last first-chance exception preceding the native exi
     '[400] First-chance exception 0xC0000005 at JustCause2.exe+0x1',
     '[600] First-chance exception 0xC0000005 at JustCause2.exe+0x2',
     '[850] Native exit 0x8000DEAD from JustCause2.exe+0x3',
+    'Event thread 23 active handler: Test::Update.',
+    'Loaded ASI mods: JC2Test.asi ThirdPartyExample.asi',
+    'ASI return address: ThirdPartyExample.asi+0x17.',
     '[900] First-chance exception 0xC0000005 at JustCause2.exe+0x4',
   ].join('\r\n'));
   const result = await inspectLaunch(launch);
   assert.equal(result.code, '8000dead');
   assert.match(result.exception, /\+0x2\n250 ms before exit/);
+  assert.equal(result.handlers, 'Event thread 23 active handler: Test::Update.\nLoaded ASI mods: JC2Test.asi ThirdPartyExample.asi\nASI return address: ThirdPartyExample.asi+0x17.');
   assert.deepEqual(result.captures, []);
 });
 

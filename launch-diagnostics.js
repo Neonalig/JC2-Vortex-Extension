@@ -109,12 +109,17 @@ async function inspectLaunch({ root, vortexLog, start, stop, localAppData, progr
       menu: framework && /^(?:\[\d+\] )?Confirmed menu exit\.\s*$/mi.test(text),
     };
     if (!exit) return result;
+    if (framework) {
+      const block = text.slice(exit.index).split(/^\[\d+\] /m)[1] || '';
+      result.handlers = block.split(/\r?\n/).filter(line =>
+        /^(?:Loaded ASI mods:|Event site in ASI:|ASI return address:|(?:Event|Other) thread \d+ active handler:|No tracked handler active)/.test(line)).join('\n');
+    }
     const code = exit[2].toLowerCase();
     if (!failedExit(code)) return { ...result, zero: true, exitTick: Number(exit[1]) };
     const exception = text.slice(exit.index).match(/^\[\d+\] Recent first-chance exception .+/mi)?.[0];
     return { ...result, code, nativeExit: exit[0], exitTick: Number(exit[1]), exception };
   }));
-  const trace = traces.find(t => t.exception) ?? traces.find(t => t.nativeExit);
+  const trace = traces.find(t => t.nativeExit && t.handlers) ?? traces.find(t => t.exception) ?? traces.find(t => t.nativeExit);
   const zero = traces.find(t => t.zero);
   const exitTick = trace?.exitTick ?? zero?.exitTick;
   const fault = traces.filter(t => t.fault && (exitTick === undefined || t.tick <= exitTick)).sort((a, b) => b.tick - a.tick)[0];
@@ -132,7 +137,7 @@ async function inspectLaunch({ root, vortexLog, start, stop, localAppData, progr
   const early = !menu && stop - start <= shortLaunch;
   if (!manual && !confirmed && !unexpected && !early && !timedOut) return;
   return { root, vortexLog, logs: files, dumps, captures, snapshots, reports, nativeExit: trace?.nativeExit,
-    exception, code, timedOut, start, stop, confirmed, unexpected, menu };
+    handlers: trace?.handlers || zero?.handlers, exception, code, timedOut, start, stop, confirmed, unexpected, menu };
 }
 
 function failedExit(code) {
@@ -255,7 +260,7 @@ function watchLaunches(api, getRoot, getUserData, open, log, isRunning = running
 }
 
 async function showDiagnostics(api, open, { root, vortexLog, logs, dumps, captures, snapshots, reports, code, nativeExit,
-  exception, timedOut, start, stop, menu, unexpected }) {
+  handlers, exception, timedOut, start, stop, menu, unexpected }) {
   const text = [
     new Date(start).toLocaleString() + ' (' + Math.round((stop - start) / 1000) + ' seconds)',
     timedOut ? 'JC2 was not detected within 60 seconds. Check Steam sign-in and updates before retrying.' : null,
@@ -267,6 +272,7 @@ async function showDiagnostics(api, open, { root, vortexLog, logs, dumps, captur
       code === 'c0000005' ? 'Access violation (0xC0000005).' :
       code && !nativeExit ? 'Vortex recorded a child process exit during this run (0x' + code.toUpperCase() + ').' : null,
     nativeExit ? 'Native exit trace\n' + nativeExit : null,
+    handlers ? 'Mod activity at exit\n' + handlers : null,
     exception ? 'Earlier exception (possibly handled)\n' + exception : null,
     dumps.length ? 'Crash dumps\n' + dumps.join('\n') : 'No new JC2 crash dump was found.',
     captures.length ? 'First-chance dumps (possibly handled)\n' + captures.join('\n') : null,

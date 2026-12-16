@@ -59,6 +59,8 @@ For setup failures, include the JC2 setup check entries from vortex.log and the 
 
 Asset Composition 0.7.1 records confirmed Exit to Windows requests in `JC2AssetComposition.session`, even with logging off. Vortex flags missing confirmation as an unexpected exit even when Steam returns zero. A nonzero native exit or fresh crash report still triggers **View Diagnostics** after confirmation. Use **Last Launch** on the Mods page for the last completed run in this Vortex session. The notice clears after 30 seconds, on opening diagnostics, or when you deploy, switch profiles or launch again.
 
+Asset Composition 0.7.5 adds loaded ASI plugins and tracked callbacks to **View Diagnostics**. The event thread raised the exception or requested shutdown. Other threads can be busy with unrelated work. The full log and dump include recent callbacks.
+
 When Steam is closed, Vortex requests a Steam launch and warns if startup takes over 60 seconds. A quick close can also be a normal exit. The diagnostic dialog distinguishes first-chance exceptions, exit codes and saved dumps. Vortex reads local reports without sending them.
 
 ## FOMOD

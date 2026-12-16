@@ -17,9 +17,10 @@ const mods = {
 
 function metadata(id, version) {
   const [name, category, summary, requirements = ' Requires a Win32 ASI loader.'] = mods[id];
-  const controls = id === 'JC2-Wingsuit' || id === 'JC2IndependentTether' ||
-    id === 'JC2-Panau-Radio';
+  const worker = ['JC2-Wingsuit', 'JC2IndependentTether', 'JC2GrappleAimAssist', 'JC2-Parachute-Improvements'].includes(id);
+  const controls = id === 'JC2-Panau-Radio';
   const description = summary + requirements +
+    (worker ? ' Requires JC2 Asset Composition 0.7.5 or later.' : '') +
     (controls ? ' Install JC2 Asset Composition for custom controls.' : '');
   return { name, author, version, description, category };
 }
