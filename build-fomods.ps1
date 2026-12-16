@@ -1,7 +1,7 @@
 #Requires -Version 7.4
 param(
     [ValidatePattern('^[A-Za-z][A-Za-z0-9]*( [A-Za-z0-9]+)*$')]
-    [string[]]$Project = @('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist','Vehicle Camera Modes','Vehicle Impacts','Panau Radio','Asset Composition','UI Tweaks'),
+    [string[]]$Project = @('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist','Vehicle Camera Modes','Vehicle Impacts','Vehicle Hijacking','Hoverboard','Spawn Helper','Panau Radio','Asset Composition','UI Tweaks'),
     [ValidateSet('Release', 'Debug')]
     [string]$Configuration,
     [string]$GamePath,

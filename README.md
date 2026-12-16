@@ -7,7 +7,7 @@ Adds Just Cause 2 game support to Vortex for Steam and GOG. Detects installation
 1. Drop the extension ZIP on **Extensions** and restart Vortex.
 2. Find **Just Cause 2** under **Games** and choose **Manage**.
 3. Select **Check Setup** before installing mods from the **Mods** page.
-4. For Vulkan, choose **Create DXVK Mod** in **Check Setup**. Enable DXVK and deploy when ready.
+4. For Vulkan, accept the setup offer or choose **Create DXVK Mod** in **Check Setup**. Enable DXVK and deploy when ready.
 
 - [Install, troubleshoot and build](GUIDE.md)
 - [Find Just Cause 2 mods on Nexus Mods](https://www.nexusmods.com/games/justcause2/mods)

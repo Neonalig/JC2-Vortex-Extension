@@ -823,11 +823,16 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   }
   assert.equal((await installer[3](['mod/test.dds'])).instructions[0].destination, 'dropzone\\test.dds');
   assert.equal(triggered, 2);
-  events['gamemode-activated']('justcause2');
+  choice = 'Cancel';
+  await events['gamemode-activated']('justcause2');
+  assert.deepEqual(buttons, ['Cancel', 'Create DXVK Mod']);
+  assert.equal(downloads, 0);
+  choice = 'Close';
+  await events['gamemode-activated']('justcause2');
   await hooks['did-deploy']('other');
-  assert.equal(triggered, 3);
+  assert.equal(triggered, 5);
   await hooks['did-deploy'](profile.id);
-  assert.equal(triggered, 4);
+  assert.equal(triggered, 6);
   const large = { ...download, state: 'finished', localPath: 'Large installer.zip' };
   await fs.writeFile(path.join(folder, 'ModuleConfig.xml'),
     '<config>' + ' '.repeat(200000) + '<moduleImage path="fomod\\cover.jpg"/><conditionalFileInstalls>' +
@@ -988,7 +993,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   }
   if (process.env.JC2_PACKAGE) {
     assert.deepEqual((await fs.readdir(path.join(base, 'artwork'))).sort(),
-      ['4gb-patch-cover.png', 'ultimate-asi-loader-cover.png']);
+      ['4gb-patch-cover.png', 'dxvk-cover.png', 'ultimate-asi-loader-cover.png']);
     assert.equal((await fs.readdir(base)).some(n => /\.(zip|asi|dll|exe)$/i.test(n)), false);
     const styles = await fs.readFile(sheet, 'ascii');
     const rules = styles.split('}');

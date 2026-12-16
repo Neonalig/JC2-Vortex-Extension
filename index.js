@@ -1,5 +1,6 @@
 const { fs, selectors, util, log, actions } = require('vortex-api');
 const path = require('path');
+const files = require('fs').promises;
 const { plan, install } = require('./installer');
 const { scan } = require('./scan');
 const { restoreLegacy } = require('./patch');
@@ -105,14 +106,23 @@ function main(context) {
   }
 
   let queue = Promise.resolve();
-  function fix(kind, root) {
+  const offerMarker = () => path.join(util.getVortexPath('userData'), 'jc2-dxvk-offered');
+  async function offerVulkan() {
+    const root = location();
+    if (!active() || !root || managed.existing('dxvk') || !selectors.activeProfile(api.getState())?.id) return;
+    if (await files.stat(offerMarker()).catch(() => undefined)) return;
+    if ((await wrappers(root)).length || !active() || root !== location()) return;
+    return fix('dxvk', root, true);
+  }
+
+  function fix(kind, root, automatic = false) {
     const profileId = selectors.activeProfile(api.getState())?.id;
-    const task = queue.then(() => runFix(kind, root, profileId));
+    const task = queue.then(() => runFix(kind, root, profileId, automatic));
     queue = task.catch(() => {});
     return task;
   }
 
-  async function runFix(kind, root, profileId) {
+  async function runFix(kind, root, profileId, automatic) {
     try {
       const result = await current();
       const sameProfile = () => profileId && selectors.activeProfile(api.getState())?.id === profileId;
@@ -126,10 +136,12 @@ function main(context) {
         if (confirm.action !== generatePatch) return;
       } else if (kind === 'dxvk') {
         if (managed.existing(kind) || (await wrappers(root)).length) return;
+        if (automatic && await files.stat(offerMarker()).catch(() => undefined)) return;
         const confirm = await api.showDialog('question', createDXVK, {
           text: descriptions.dxvk + '\n\nDownload DXVK ' + packages.dxvk.version +
             ' from GitHub and create a disabled mod? Enable DXVK and deploy from Mods to try Vulkan.',
         }, [{ label: 'Cancel' }, { label: createDXVK }]);
+        await files.writeFile(offerMarker(), '1').catch(err => log('warn', 'Could not save DXVK prompt preference', { error: err.message }));
         if (confirm.action !== createDXVK) return;
       } else if (result.loader !== 'Missing') return;
       if (!sameProfile()) return;
@@ -257,6 +269,7 @@ function main(context) {
       clearDependencies();
       addCategories(gameId);
       refresh();
+      if (gameId === id) return offerVulkan().catch(error);
     });
     api.events.on('profile-will-change', clearDependencies);
     api.events.on('startup', async () => {

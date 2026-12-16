@@ -22,7 +22,7 @@ const mods = {
       toggle('Click on Miss', 'ClickOnMiss', 'Click without deploying the hook when there is no target.',
         'Fire the hook even when there is no target.'),
       toggle('Step Over', 'StepOver', 'Hold Move Forward on a wall to jump over a clear ledge.',
-        'Keep manual wall jumps.', false, false),
+        'Keep manual wall jumps.'),
     ],
     'Snap Margins': [
       ['General Margin', [
@@ -201,7 +201,7 @@ const mods = {
       toggle('Reel Buffer', 'ReelBuffer',
         'Remember the last 1, 2 or 3 tap for up to 1.2 seconds during a reel.', 'Keep the stock slot controls.'),
       toggle('Quick Aim', 'QuickAim',
-        'Tap Fine Aim to draw and aim with the last single slot.', 'Draw before entering fine aim.'),
+        'Tap Fine Aim to draw and aim with the last slot or pair.', 'Draw before entering fine aim.'),
     ],
     Navigation: [toggle('Menu Shortcuts', 'MenuShortcuts',
       'Go back with Ctrl, Backspace or Mouse Back. Confirm with Numpad Enter or Mouse Forward.',
@@ -314,7 +314,8 @@ function build(project, stage, output, id, version) {
   const ini = contents.find(f => f.endsWith('.ini') && path.dirname(f) === '.');
   assert(ini, 'Missing root INI');
   const manifest = !assets && contents.find(f => f.endsWith('.jc2mod.json'));
-  assert.equal(Boolean(manifest), ['Independent Tether', 'Wingsuit', 'Panau Radio'].includes(project));
+  assert.equal(Boolean(manifest), custom ? Boolean(config.manifest) :
+    ['Independent Tether', 'Wingsuit', 'Panau Radio'].includes(project));
   const coverPath = path.join(project, 'artwork', 'cover.png');
   checkCover(coverPath);
   const cover = 'fomod\\cover.png';
@@ -376,6 +377,10 @@ function build(project, stage, output, id, version) {
   });
   const required = assets ? contents.filter(f => f !== ini && fs.statSync(path.join(stage, f)).isFile())
     .map(f => f.replaceAll(path.sep, '\\')) : [asi];
+  if (config?.assets) {
+    required.push(...contents.filter(f => f !== manifest && path.dirname(f) !== '.' &&
+      fs.statSync(path.join(stage, f)).isFile()).map(f => f.replaceAll(path.sep, '\\')));
+  }
   if (project === 'Panau Radio') {
     required.push(...['icon-off.png', 'arc.png', 'title.png', 'station.png', 'selection.png',
       'power-on.wav', 'power-off.wav', 'station-change.wav', 'tune.wav']
@@ -383,7 +388,7 @@ function build(project, stage, output, id, version) {
   }
   if (manifest) required.push(manifest);
   if (!steps.length) required.push(ini);
-  const needsFramework = manifest || ['Vehicle Camera Modes', 'Grapple Aim Assist', 'Parachute Momentum Fix', 'Panau Map Tools', 'Black Market Weapon Icons'].includes(project);
+  const needsFramework = config?.framework || manifest || ['Vehicle Camera Modes', 'Grapple Aim Assist', 'Parachute Momentum Fix', 'Panau Map Tools', 'Black Market Weapon Icons'].includes(project);
   const requirements = needsFramework ? '<moduleDependencies operator="And">' +
     ['JC2AssetComposition.asi', 'JC2AssetComposition\\compose.enabled'].map(name =>
       '<fileDependency file="' + name + '" state="Active"/>').join('') + '</moduleDependencies>\n' : '';

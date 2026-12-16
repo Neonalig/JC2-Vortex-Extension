@@ -22,7 +22,7 @@ Vortex checks Steam libraries, GOG installations and Windows registry entries. T
 
 ## Optional Vulkan Renderer
 
-1. Close JC2. Choose Check Setup in the Mods toolbar, then Create DXVK Mod. Existing DXGI or Direct3D 10/11 wrappers block setup.
+1. Close JC2. Accept the optional offer on first activation or choose Check Setup in the Mods toolbar, then Create DXVK Mod. Existing DXGI or Direct3D 10/11 wrappers block setup.
 2. Confirm the download. Vortex checks the [DXVK 3.2.1 release](https://github.com/doitsujin/dxvk/releases/tag/v3.2.1) and the three Win32 DLLs against SHA-256 hashes. The mod starts disabled.
 3. Enable DXVK and deploy. Check for d3d10core.dll, d3d11.dll and dxgi.dll beside JustCause2.exe. Launch JC2 and check menus, overlays and gameplay.
 4. To restore Direct3D, exit JC2, disable DXVK and redeploy. Check that all three files are gone.
@@ -143,11 +143,15 @@ Run from the extension folder with a project cover and the Asset Composition SDK
 
 ```powershell
 ./tools/new-mod.ps1 -Name 'Example Mod' -Cover ./artwork/cover.png -Category Movement -Description 'Example movement controls.'
-./build-fomods.ps1 -Project 'Example Mod' -Configuration Release -Preview
+./build-fomods.ps1 -Project 'Example Mod' -Configuration Release
 ```
 
 Use a unique folder name. The starter creates a sibling directory and leaves existing projects alone.
 The starter initializes Git on main. Implement the feature in src/Plugin.cpp and add tests in tests/Smoke.cpp.
 Keep the first choice in each fomod.json group in sync with the INI and C++ defaults.
 Use a project-specific 1280 x 720 PNG for artwork/cover.png and add gameplay checks to INSTALL.md before distribution.
-Omit -Preview for release builds. The shared builder runs CTest and checks the installer combinations.
+The shared builder runs CTest and checks the installer combinations. Add -Preview for forced logging.
+
+Set `framework` to true in fomod.json for a runtime dependency on Asset Composition.
+Set `manifest` to true for a staged .jc2mod.json file. This also adds the framework dependency.
+Set `assets` to true to install additional files from staged subfolders. Stage only runtime files in those folders.

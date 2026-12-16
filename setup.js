@@ -60,7 +60,7 @@ function setupMods(api, { selectors, actions, util, log }, coverFolder) {
   async function addCover(mod) {
     const kind = mod?.attributes?.jc2Setup;
     if (mod.attributes?.pictureUrl || !['patch', 'loader', 'dxvk'].includes(kind)) return;
-    const file = kind === 'dxvk' ? 'gameart.jpg' : path.join('artwork',
+    const file = path.join('artwork', kind === 'dxvk' ? 'dxvk-cover.png' :
       kind === 'patch' ? '4gb-patch-cover.png' : 'ultimate-asi-loader-cover.png');
     try {
       const data = await fs.readFile(path.join(__dirname, file));
