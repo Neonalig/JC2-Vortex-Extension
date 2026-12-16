@@ -57,6 +57,86 @@ async function checkArchives(root, issues) {
   for (const [pair, count] of conflicts) issues.push('Shared archive entries (' + count + '): ' + pair);
 }
 
+async function iniSection(file, section) {
+  const values = new Map();
+  let data;
+  try {
+    data = await fs.readFile(file);
+  } catch (err) {
+    if (err.code === 'ENOENT') return values;
+    throw err;
+  }
+  const text = data.toString(data[0] === 0xff && data[1] === 0xfe ? 'utf16le' : 'utf8');
+  let active = false;
+  for (const line of text.split(/\r?\n/)) {
+    const header = line.trim().match(/^\[([^\]]+)\]/);
+    if (header) active = header[1].toLowerCase() === section.toLowerCase();
+    const field = active && line.match(/^\s*(\w+)\s*=\s*([+-]?\d+)/);
+    if (field) values.set(field[1].toLowerCase(), Number(field[2]));
+  }
+  return values;
+}
+
+async function selectContributions(root, mod) {
+  if (mod.settings === undefined) return mod.contributions;
+  const { file, section, flags, choices = {}, requires = {} } = mod.settings;
+  const token = name => typeof name === 'string' && /^\w{1,64}$/.test(name);
+  const object = value => value && typeof value === 'object' && !Array.isArray(value);
+  if (!token(file) || !file.startsWith('JC2') || !token(section) || !object(flags) ||
+      !object(choices) || !object(requires) || !object(mod.contributions)) throw new Error('Invalid settings');
+  const names = Object.keys(flags).sort();
+  if (!names.length || names.length > 8 || names.some(name => !token(name) || typeof flags[name] !== 'boolean'))
+    throw new Error('Invalid INI flags');
+  const values = await iniSection(path.join(root, file + '.ini'), section);
+  const enabled = name => Boolean(values.get(name.toLowerCase()) ?? flags[name]);
+  for (const [name, dependency] of Object.entries(requires)) {
+    if (!names.includes(name) || !names.includes(dependency)) throw new Error('Invalid flag dependency');
+  }
+  let key = names.map(name => enabled(name) && (!Object.hasOwn(requires, name) || enabled(requires[name])) ? '1' : '0').join('');
+  for (const name of Object.keys(choices).sort()) {
+    const options = choices[name];
+    if (!token(name) || !Array.isArray(options) || !options.length || options.length > 10 ||
+        !options.every(Number.isInteger)) throw new Error('Invalid INI choices');
+    key += Math.max(0, options.indexOf(values.get(name.toLowerCase())));
+  }
+  if (!Object.hasOwn(mod.contributions, key)) throw new Error('Missing settings variant ' + key);
+  return mod.contributions[key];
+}
+
+async function manifestAssets(root, folder, mod) {
+  const items = await selectContributions(root, mod);
+  if (!Array.isArray(items) || !items.length || items.length > 32) throw new Error('Invalid contributions');
+  let remaining = 64 * 1024 * 1024;
+  const assets = [];
+  for (const { asset, schema, operations } of items) {
+    if (typeof asset !== 'string' || !asset || asset.length > 128 || !/^[a-z0-9_.\/-]+$/.test(asset) ||
+        /(^\/|\/$|\/\/|\.\.)/.test(asset) || typeof schema !== 'string' || !schema ||
+        !Array.isArray(operations) || !operations.length || operations.length > 32)
+      throw new Error('Invalid contribution');
+    const name = path.win32.basename(asset);
+    assets.push(name);
+    if (schema !== 'jc2.blz/1') {
+      if (!asset.includes('/')) throw new Error('Expected jc2.blz/1 for ' + asset);
+      continue;
+    }
+    if (!name.endsWith('.blz') || name.startsWith('.')) throw new Error('Invalid BLZ name');
+    if (/^\.|\.$|\.\./.test(mod.id)) throw new Error('Invalid payload folder');
+    const directory = path.join(folder, mod.id);
+    if (!(await fs.lstat(directory)).isDirectory()) throw new Error('Invalid payload folder');
+    const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+    for (const edit of operations) {
+      const { op, member, expect_sha256: expected, payload_sha256: payload = expected } = edit;
+      if (!['replace-member', 'replace-block'].includes(op) || typeof member !== 'string' ||
+          !/^[ -~]{1,1024}$/.test(member) || !digest(expected) || !digest(payload))
+        throw new Error('Invalid BLZ operation');
+      const stat = await fs.lstat(path.join(directory, payload + '.bin'));
+      if (!stat.isFile() || !stat.size || stat.size > remaining) throw new Error('Invalid BLZ payload for ' + member);
+      remaining -= stat.size;
+    }
+  }
+  return assets;
+}
+
 async function scan(root) {
   const issues = [];
   const assets = new Map();
@@ -86,17 +166,19 @@ async function scan(root) {
   const enabled = (await names(ac)).includes('compose.enabled');
   const ids = new Map();
   const targets = new Set();
-  const manifests = (await entries(path.join(ac, 'mods'))).filter(e => e.isFile() && e.name.endsWith('.jc2mod.json'));
+  const folder = path.join(ac, 'mods');
+  const manifests = (await entries(folder)).filter(e => e.isFile() && e.name.endsWith('.jc2mod.json'));
   for (const entry of manifests) {
     try {
-      const mod = JSON.parse(await fs.readFile(path.join(ac, 'mods', entry.name), 'utf8'));
-      if (mod.version !== 1 || typeof mod.id !== 'string' || !/^[a-z0-9.-]{1,80}$/.test(mod.id) ||
-          !mod.id.includes('.') || !Array.isArray(mod.contributions) || !mod.contributions.length) {
-        throw new Error('Expected a v1 manifest with a dotted ID and contributions');
-      }
+      const file = path.join(folder, entry.name);
+      if ((await fs.stat(file)).size > 64 * 1024) throw new Error('Manifest exceeds 64 KiB');
+      const mod = JSON.parse((await fs.readFile(file, 'utf8')).replace(/^\uFEFF/, ''));
+      if (mod.version !== 1 || typeof mod.id !== 'string' || !/^[a-z0-9.-]{1,80}$/.test(mod.id) || !mod.id.includes('.'))
+        throw new Error('Expected a v1 manifest with a dotted ID');
+      const selected = await manifestAssets(root, folder, mod);
       if (ids.has(mod.id)) issues.push('Duplicate ID ' + mod.id + ': ' + ids.get(mod.id) + ', ' + entry.name);
       ids.set(mod.id, entry.name);
-      for (const item of mod.contributions) targets.add(path.win32.basename(item.asset).toLowerCase());
+      for (const name of selected) targets.add(name);
     } catch (err) {
       issues.push(entry.name + ': ' + err.message);
     }

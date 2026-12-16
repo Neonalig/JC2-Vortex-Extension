@@ -117,7 +117,7 @@ test('cold Steam handoff waits for the game, reports a timeout and hands trackin
   await pending.fn();
   assert.match(notices[0].message, /60 seconds/);
   await notices[0].actions[0].action();
-  assert.match(dialog, /No new JC2 dump/);
+  assert.match(dialog, /No new JC2 crash dump/);
   assert.match(dialog, /Steam sign-in/);
   await prepare(root, 'steam');
   processes.add('justcause2.exe');
@@ -127,6 +127,30 @@ test('cold Steam handoff waits for the game, reports a timeout and hands trackin
   change(game, {});
   await pending.fn();
   assert.match(notices[1].message, /closed shortly/);
+});
+
+test('first-chance captures only accompany other exit evidence after a long session', async t => {
+  const root = await fixture(t);
+  const start = Date.now() - 120_000;
+  const stop = Date.now();
+  const folder = path.join(root, 'CrashDumps');
+  await fs.mkdir(folder);
+  const captures = ['JustCause2.exe.123.456.dmp', 'JustCause2.exe.123.789.2.dmp'].map(name => path.join(folder, name));
+  for (const file of captures) await fs.writeFile(file, 'first chance');
+  await fs.writeFile(path.join(root, 'JC2AssetComposition.log'),
+    '[2897031] First-chance exception 0xc0000005 at JustCause2.exe+0x6289ab, thread 23296.');
+  assert.equal(await inspectLaunch({ root, start, stop }), undefined);
+  await fs.writeFile(path.join(root, 'JC2GrappleAimAssist.log'),
+    '[2940265] Native exit 0x8000DEAD from JustCause2.exe+0x0008DA68');
+  const failure = await inspectLaunch({ root, start, stop });
+  assert.match(failure.exception, /43234 ms before exit/);
+  assert.deepEqual(failure.dumps, []);
+  assert.deepEqual(failure.captures.sort(), captures);
+  const crash = path.join(folder, 'JustCause2.exe.123.dmp');
+  await fs.writeFile(crash, 'fatal');
+  const result = await inspectLaunch({ root, start, stop });
+  assert.deepEqual(result.dumps, [crash]);
+  assert.deepEqual(result.captures.sort(), captures);
 });
 
 test('launch diagnostics report a native exit after a long session', async t => {
@@ -287,6 +311,56 @@ test('nested Vortex folder markers are ignored while duplicate PDA files are rep
   assert.match((await scan(root)).report, /Duplicate override: .*pda\.blz.*pda\.blz/i);
 });
 
+const frontendEdit = {
+  asset: 'gui/frontend.blz', schema: 'jc2.frontend.controls/1',
+  operations: [{ op: 'set-label', action: 'GUI_PDA', label: 'PDA' }],
+};
+
+test('loose installation keeps BLZ payloads under the mod ID and INIs at the game root', () => {
+  const file = 'a'.repeat(64) + '.bin';
+  const base = 'JC2AssetComposition/mods/jc2.map/';
+  assert.deepEqual([...plan(['JC2PanauMapTools.ini', 'JC2BlackMarketWeaponIcons.ini', base + file, base + 'other.bin']).keys()],
+    ['jc2panaumaptools.ini', 'jc2blackmarketweaponicons.ini', 'JC2AssetComposition\\mods\\jc2.map\\' + file]);
+});
+
+test('scan selects the installed BLZ variant by sorted flags, dependencies and numeric choices', async t => {
+  const root = await fixture(t);
+  const mods = path.join(root, 'JC2AssetComposition', 'mods');
+  const dir = path.join(mods, 'jc2.map');
+  await fs.mkdir(dir, { recursive: true });
+  await fs.mkdir(path.join(root, 'dropzone'));
+  await fs.writeFile(path.join(root, 'dropzone', 'pda.blz'), '');
+  const payload = patch.hash(Buffer.from('payload'));
+  const binary = path.join(dir, payload + '.bin');
+  await fs.writeFile(binary, 'payload');
+  const edit = { asset: 'pda.blz', schema: 'jc2.blz/1', operations: [
+    { op: 'replace-block', member: 'pda.agui', expect_sha256: 'b'.repeat(64), payload_sha256: payload },
+  ] };
+  const file = path.join(mods, 'test.jc2mod.json');
+  const mod = {
+    id: 'jc2.map', version: 1,
+    settings: { file: 'JC2PanauMapTools', section: 'Map',
+      flags: { InvertWheel: false, CloserZoom: true, EdgePan: true, FogOfWar: true },
+      choices: { ZoomSensitivity: [200, 25, 50, 100, 400] }, requires: { FogOfWar: 'CloserZoom' } },
+    contributions: { '11100': [frontendEdit], '01014': [edit] },
+  };
+  await fs.writeFile(file, JSON.stringify(mod));
+  assert.doesNotMatch((await scan(root)).report, /Overrides composition|test\.jc2mod/);
+  await fs.writeFile(path.join(root, 'JC2PanauMapTools.ini'), '[map]\nCloserZoom=0\nInvertWheel=1\nzoomsensitivity=400\n');
+  const selected = (await scan(root)).report;
+  assert.doesNotMatch(selected, /test\.jc2mod/);
+  assert.match(selected, /Overrides composition: dropzone\\pda\.blz/);
+  delete mod.settings.choices;
+  delete mod.settings.requires;
+  mod.contributions = { '0111': [edit] };
+  await fs.writeFile(file, JSON.stringify(mod));
+  assert.match((await scan(root)).report, /Overrides composition: dropzone\\pda\.blz/);
+  await fs.writeFile(binary, '');
+  assert.match((await scan(root)).report, /Invalid BLZ payload/);
+  await fs.writeFile(file, ' '.repeat(65537));
+  assert.match((await scan(root)).report, /Manifest exceeds/);
+});
+
 test('reports manual collisions, missing dependencies, duplicate IDs and shadowed edits', async t => {
   const dir = await fixture(t);
   for (const folder of ['dropzone/ui', 'dropzone/JC2AssetComposition-generated', 'JC2AssetComposition/mods']) {
@@ -297,7 +371,7 @@ test('reports manual collisions, missing dependencies, duplicate IDs and shadowe
   }
   for (const name of ['one', 'two']) {
     await fs.writeFile(path.join(dir, 'JC2AssetComposition/mods', name + '.jc2mod.json'),
-      JSON.stringify({ id: 'test.mod', version: 1, contributions: [{ asset: 'gui/frontend.blz' }] }));
+      JSON.stringify({ id: 'test.mod', version: 1, contributions: [frontendEdit] }));
   }
   const { report } = await scan(dir);
   for (const term of ['Duplicate override', 'Duplicate ID', 'Install JC2', 'Win32 ASI', 'Overrides composition']) {
@@ -577,7 +651,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   const manifests = path.join(dir, 'JC2AssetComposition', 'mods');
   await fs.mkdir(manifests, { recursive: true });
   await fs.writeFile(path.join(manifests, 'example.jc2mod.json'), JSON.stringify({
-    version: 1, id: 'test.mod', contributions: [{ asset: 'gui/frontend.blz' }],
+    version: 1, id: 'test.mod', contributions: [frontendEdit],
   }));
   choice = 'Find Framework';
   await action();

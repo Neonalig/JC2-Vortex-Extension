@@ -6,6 +6,7 @@ const shortLaunch = 10_000;
 const reportDelay = 3_000;
 const steamTimeout = 60_000;
 const nativeFailure = '8000dead';
+const firstChance = /^JustCause2\.exe\.\d+\.\d+(?:\.\d+)?\.dmp$/i;
 
 async function entries(folder) {
   if (!folder) return [];
@@ -89,22 +90,31 @@ async function inspectLaunch({ root, vortexLog, start, stop, localAppData, progr
     windowsReports(localAppData, start, end),
     windowsReports(programData, start, end),
   ]);
-  const dumps = [...localDumps, ...gameDumps.flat()];
+  const fresh = [...localDumps, ...gameDumps.flat()];
+  const dumps = fresh.filter(file => !firstChance.test(path.basename(file)));
+  const captures = fresh.filter(file => firstChance.test(path.basename(file)));
   const reports = [...localReports, ...sharedReports];
   const files = logs.flat();
   const traces = await Promise.all(files.map(async file => {
     const text = await tail(file);
     const exit = [...text.matchAll(/^\[\d+\] Native exit 0x([0-9a-f]{8}) from .+/gmi)].pop();
-    if (!exit) return;
+    if (!exit) {
+      const fault = [...text.matchAll(/^\[(\d+)\] First-chance exception .+/gmi)].pop();
+      if (fault) return { fault: fault[0], tick: Number(fault[1]) };
+      return;
+    }
     const exception = text.slice(exit.index).match(/^\[\d+\] Recent first-chance exception .+/mi)?.[0];
     return { code: exit[1].toLowerCase(), nativeExit: exit[0], exception };
   }));
-  const trace = traces.find(t => t?.exception) ?? traces.find(Boolean);
+  const trace = traces.find(t => t?.exception) ?? traces.find(t => t?.nativeExit);
+  const fault = traces.filter(t => t?.fault).sort((a, b) => b.tick - a.tick)[0];
+  const elapsed = Number(trace?.nativeExit.match(/^\[(\d+)\]/)?.[1]) - fault?.tick;
+  const exception = trace?.exception ?? (elapsed >= 0 ? fault.fault + '\n' + elapsed + ' ms before exit.' : fault?.fault);
   // Vortex does not identify the child in this log line. Ignore unrelated tools earlier in the session.
   const code = trace?.code ?? childExit(log, Math.max(start, stop - shortLaunch), end);
   const early = stop - start <= shortLaunch;
   if (!dumps.length && !reports.length && !trace && !failedExit(code) && !early && !timedOut) return;
-  return { root, vortexLog, logs: files, dumps, reports, ...trace, code, timedOut };
+  return { root, vortexLog, logs: files, dumps, captures, reports, nativeExit: trace?.nativeExit, exception, code, timedOut };
 }
 
 function failedExit(code) {
@@ -211,7 +221,7 @@ function watchLaunches(api, getRoot, getUserData, open, log, isRunning = running
   };
 }
 
-async function showDiagnostics(api, open, { root, vortexLog, logs, dumps, reports, code, nativeExit, exception, timedOut }) {
+async function showDiagnostics(api, open, { root, vortexLog, logs, dumps, captures, reports, code, nativeExit, exception, timedOut }) {
   const text = [
     timedOut ? 'JC2 was not detected within 60 seconds. Check Steam sign-in and updates before retrying.' : null,
     code === nativeFailure ? 'JC2 exited with 0x8000DEAD. The exit code alone does not identify the cause.' :
@@ -220,7 +230,8 @@ async function showDiagnostics(api, open, { root, vortexLog, logs, dumps, report
       code && !nativeExit ? 'Vortex recorded a child process exit during this run (0x' + code.toUpperCase() + ').' : null,
     nativeExit ? 'Native exit trace\n' + nativeExit : null,
     exception ? 'Earlier exception (possibly handled)\n' + exception : null,
-    dumps.length ? 'Dumps\n' + dumps.join('\n') : 'No new JC2 dump was found. A launch warning does not create a dump.',
+    dumps.length ? 'Crash dumps\n' + dumps.join('\n') : 'No new JC2 crash dump was found.',
+    captures.length ? 'First-chance dumps (possibly handled)\n' + captures.join('\n') : null,
     reports.length ? 'Windows Error Reporting\n' + reports.join('\n') : null,
     logs.length ? 'Game logs updated during this run\n' + logs.join('\n') : 'No fresh game logs. Check plugin logging settings.',
     vortexLog ? 'Vortex log\n' + vortexLog : null,
@@ -228,6 +239,7 @@ async function showDiagnostics(api, open, { root, vortexLog, logs, dumps, report
   const paths = {
     'Open Game Folder': root,
     ...(dumps.length ? { 'Open Dump Folder': path.dirname(dumps[0]) } : {}),
+    ...(captures.length ? { 'Open Capture Folder': path.dirname(captures[0]) } : {}),
     ...(reports.length ? { 'Open Report Folder': path.dirname(reports[0]) } : {}),
     ...(vortexLog ? { 'Open Vortex Log': vortexLog } : {}),
   };
