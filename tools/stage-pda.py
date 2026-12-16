@@ -12,13 +12,19 @@ import sys
 def stage_map(builder, game, stage, mod, stock):
     tool = runpy.run_path(str(builder))
     defaults = dict(sorted(tool["DEFAULTS"].items()))
+    flags = {key: value for key, value in defaults.items() if isinstance(value, bool)}
+    speeds = [defaults["ZoomSensitivity"]]
+    speeds.extend(speed for speed in tool["ZOOM_SENSITIVITIES"] if speed not in speeds)
     target = stage / "JC2AssetComposition" / "mods"
     payload = target / mod
     payload.mkdir(parents=True)
     choices = {}
-    for bits in product("01", repeat=len(defaults)):
-        key = "".join(bits)
-        settings = dict(zip(defaults, (bit == "1" for bit in bits), strict=True))
+    for bits, (index, speed) in product(product("01", repeat=len(flags)), enumerate(speeds)):
+        settings = dict(zip(flags, (bit == "1" for bit in bits), strict=True))
+        if settings["FogOfWar"] and not settings["CloserZoom"]:
+            continue
+        settings["ZoomSensitivity"] = speed
+        key = "".join(bits) + str(index)
         scratch = stage.parent / key
         scratch.mkdir()
         output = scratch / "pda.blz"
@@ -34,9 +40,10 @@ def stage_map(builder, game, stage, mod, stock):
                 (payload / (digest + ".bin")).write_bytes(data)
         choices[key] = entries
     manifest = {"version": 1, "id": mod, "settings": {
-        "file": "JC2PanauMapTools", "section": "Map", "flags": defaults
+        "file": "JC2PanauMapTools", "section": "Map", "flags": flags,
+        "choices": {"ZoomSensitivity": speeds}, "requires": {"FogOfWar": "CloserZoom"}
     }, "contributions": choices}
-    (target / (mod + ".jc2mod.json")).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    (target / (mod + ".jc2mod.json")).write_text(json.dumps(manifest, separators=(",", ":")) + "\n", encoding="utf-8")
     settings = "".join(f"{key}={int(value)}\n" for key, value in defaults.items())
     (stage / "JC2PanauMapTools.ini").write_text("[Map]\n" + settings + "Logging=0\n", encoding="ascii")
 

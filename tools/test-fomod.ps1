@@ -36,9 +36,12 @@ try {
         })
         if ($pda) {
             $requiredPlugin = @($requiredFiles | Where-Object destination -Like '*.jc2mod.json')
-            if ($plugins.Count -or !($requiredFiles | Where-Object destination -Like '*.bin')) {
-                throw 'Expected PDA manifest and payloads only'
-            }
+            if (!($requiredFiles | Where-Object destination -Like '*.bin')) { throw 'Missing PDA payloads' }
+            if ($manualIni -eq 'JC2PanauMapTools.ini') {
+                foreach ($file in 'JC2PanauMapTools.asi','JC2PanauMapTools\settlements.csv','JC2PanauMapTools\License.txt') {
+                    if ($file -notin $requiredFiles.destination) { throw "Missing $file" }
+                }
+            } elseif ($plugins.Count) { throw 'Unexpected ASI in the icons package' }
         }
         $hasOptions = $xml.SelectNodes('//group').Count -gt 0
         $requiredIni = @($requiredFiles | Where-Object destination -Like '*.ini')
@@ -48,11 +51,10 @@ try {
             throw "Expected a root $manualIni for manual installs and one required ASI in the FOMOD"
         }
         $preview = $info.fomod.Version.EndsWith('-preview')
-        $logging = if ($preview -and $manualIni -ne 'JC2PanauRadio.ini') { '1' } else { '0' }
+        $logging = if ($preview) { '1' } else { '0' }
         $logFlags = @{}
         $logGroups = $xml.SelectNodes('//group[@name="Diagnostic Logging"]')
-        $fixedLogging = $preview -and !$pda -and $manualIni -notin @('JC2VehicleCameraModes.ini','JC2AssetComposition.ini')
-        $expectedLogGroups = if ($fixedLogging) { 0 } else { 1 }
+        $expectedLogGroups = if ($preview) { 0 } else { 1 }
         if ($logGroups.Count -ne $expectedLogGroups) { throw "Expected $expectedLogGroups Diagnostic Logging groups" }
         foreach ($option in $xml.SelectNodes('//group[@name="Diagnostic Logging"]/plugins/plugin')) {
             if ($option.name -match '\(vanilla\)') { throw 'Diagnostic Logging is a mod setting' }
@@ -64,7 +66,7 @@ try {
                 default { throw "Unexpected logging choice $($option.name)" }
             }
         }
-        if (!$fixedLogging -and ($logFlags.Count -ne 2 -or '0' -notin $logFlags.Values -or '1' -notin $logFlags.Values)) {
+        if (!$preview -and ($logFlags.Count -ne 2 -or '0' -notin $logFlags.Values -or '1' -notin $logFlags.Values)) {
             throw 'Expected logging on and off choices'
         }
         $iniLogging = @{}
@@ -106,6 +108,7 @@ try {
     }
     $choices = @{}
     $defaults = @{}
+    $visibility = @{}
     $count = 1
     foreach ($group in $groups) {
         $options = $group.SelectNodes('plugins/plugin')
@@ -133,7 +136,16 @@ try {
                 }
             }
         }
-        $count *= $options.Count
+        $visible = $group.SelectSingleNode('ancestor::installStep/visible/flagDependency')
+        if ($visible) {
+            if (!$choices.ContainsKey($visible.flag) -or $visible.value -notin $choices[$visible.flag]) {
+                throw 'Unknown visibility condition'
+            }
+            $visibility[$group.SelectSingleNode('plugins/plugin/conditionFlags/flag').GetAttribute('name')] = $visible
+            $count += ($count / $choices[$visible.flag].Count) * ($options.Count - 1)
+        } else {
+            $count *= $options.Count
+        }
         foreach ($option in $options) {
             $recommended = $null -ne $option.SelectSingleNode('typeDescriptor/type[@name="Recommended"]')
             if (!$option.description -or ($option.name.Contains('(recommended)') -ne $recommended)) {
@@ -162,8 +174,13 @@ try {
             if ($condition.value -notin $choices[$id] -or $selected.ContainsKey($id)) { throw "Invalid flag $id" }
             $selected[$id] = $condition.value
         }
-        $key = ($selected.Keys | Sort-Object | ForEach-Object { $selected[$_] }) -join ','
-        if ($pattern.dependencies.operator -ne 'And' -or $selected.Count -ne $groups.Count -or $seen.ContainsKey($key)) {
+        foreach ($flag in $choices.Keys) {
+            $condition = $visibility[$flag]
+            $active = !$condition -or $selected[$condition.flag] -eq $condition.value
+            if ($active -ne $selected.ContainsKey($flag)) { throw "Invalid visibility for $flag" }
+        }
+        $key = ($selected.Keys | Sort-Object | ForEach-Object { "$_=$($selected[$_])" }) -join ','
+        if ($pattern.dependencies.operator -ne 'And' -or $seen.ContainsKey($key)) {
             throw "Overlapping or incomplete selection $key"
         }
         $seen[$key] = $true
@@ -174,7 +191,7 @@ try {
             if ($inis[0].destination -ne $manualIni -or ($isDefault -and $inis[0].source -ne $manualIni)) {
                 throw "Unexpected INI mapping for $key"
             }
-            $expectedLogging = if ($fixedLogging) { $logging } else { $logFlags[$selected[$logFlagName]] }
+            $expectedLogging = if ($preview) { $logging } else { $logFlags[$selected[$logFlagName]] }
             if ($iniLogging[$inis[0].source.Replace('\','/')] -ne $expectedLogging) {
                 throw "Unexpected Logging selection for $key"
             }

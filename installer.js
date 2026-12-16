@@ -39,6 +39,8 @@ function target(parts) {
   }
   if (lower.includes('dlc') || lower.includes('archives_win32')) return;
   if (ext === 'fsb' && lower.includes('fmod')) return path.join('sound', 'fmod', file);
+  if (lower.at(-1) === 'jc2panaumaptools' && ['settlements.csv', 'license.txt', 'notice.txt'].includes(file))
+    return path.join('JC2PanauMapTools', file);
   if (loose.has(ext)) return path.join('dropzone', file);
   if (lower.includes('dropzone')) return;
   if (ext === 'asi' || ext === 'ini' || file === 'jc2shadowshaders.dat' ||

@@ -44,12 +44,17 @@ try {
         if ($pda.ContainsKey($repo)) {
             if (!$GamePath) { throw "Supply -GamePath for $repo." }
             $builder, $id, $name = $pda[$repo]
-            $run = "$build/$([guid]::NewGuid())"
-            python -B "$PSScriptRoot/tools/stage-pda.py" "$repo/$builder" $GamePath "$run/stage" $id
-            Publish-Fomod $repo $run $name '0.1.3'
-            continue
+            if ($repo -eq 'Black Market Weapon Icons') {
+                $run = "$build/$([guid]::NewGuid())"
+                python -B "$PSScriptRoot/tools/stage-pda.py" "$repo/$builder" $GamePath "$run/stage" $id
+                Publish-Fomod $repo $run $name '0.1.4'
+                continue
+            }
         }
         $configure = @("-DCMAKE_CONFIGURATION_TYPES=$Configuration")
+        if ($repo -in @('Vehicle Camera Modes', 'Asset Composition', 'Panau Map Tools')) {
+            $configure += "-DJC2_PREVIEW=$($Preview -or $Configuration -eq 'Debug')"
+        }
         if ($repo -eq 'Vehicle Camera Modes') {
             $configure += '-DCMAKE_MODULE_LINKER_FLAGS_DEBUG=/DEBUG /PDBALTPATH:JC2VehicleCameraModes.pdb'
         }
@@ -75,6 +80,11 @@ try {
         $run = "$build/$([guid]::NewGuid())"
         cmake --install $build --config $Configuration --prefix "$run/stage"
         $version = (Select-String "^CMAKE_PROJECT_VERSION:STATIC=(.+)$" "$build/CMakeCache.txt").Matches[0].Groups[1].Value
+        if ($pda.ContainsKey($repo)) {
+            python -B "$PSScriptRoot/tools/stage-pda.py" "$repo/$builder" $GamePath "$run/stage" $id
+            Publish-Fomod $repo $run $name $version
+            continue
+        }
         $name = (Get-Item "$run/stage/*.asi").BaseName
         if ($repo -eq 'Parachute Momentum Fix') { $name = 'JC2-Parachute-Improvements' }
         if ($repo -eq 'Wingsuit') { $name = 'JC2-Wingsuit' }

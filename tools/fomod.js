@@ -126,18 +126,33 @@ const mods = {
   'Asset Composition': {
     'Fault Reports': [
       toggle('Local Minidump', 'FaultDump',
-        'Save the first native game fault to CrashDumps. A dump can include private data from memory. A handled fault can also trigger capture.',
+        'Save native game faults to CrashDumps. Dumps can include private data from memory. Handled faults can also trigger capture.',
         'Leave dump collection to Windows.', null, false),
+      ['Dump Retention', [
+        ['Keep Latest', 'Replace the previous dump from this session.', { DumpRetention: 'Latest' }],
+        ['Keep Multiple', 'Save up to 10 dumps per session.', { DumpRetention: 'Multiple' }],
+        ['Keep All', 'Not recommended. No cap or cooldown. Repeated faults can fill the drive.', { DumpRetention: 'All' }],
+      ], 'Local Minidump must be enabled. Latest and Multiple suppress repeats at the same address for five seconds.'],
     ],
   },
   'Panau Map Tools': {
     Map: [
-      toggle('Closer Zoom', 'CloserZoom', 'Zoom closer to the ground.', 'Keep the original zoom limit.'),
+      toggle('Fog of War', 'FogOfWar', 'Fade icons in from 50% to 85% zoom. Target dots appear above 50% settlement completion and reach full brightness at 85%. Includes Closer Zoom.',
+        'Show discovered settlements at any zoom, including 0% completion. Choose the zoom limit on the next page.'),
       toggle('Invert Wheel', 'InvertWheel', 'Reverse mouse wheel zoom.', 'Keep the original wheel direction.', false, false),
-      toggle('Fog of War', 'FogOfWar', 'Fade icons in between 50% and 85% zoom.',
-        'Show discovered settlements at any zoom, including 0% completion.'),
+      ['Zoom Sensitivity', [
+        ['200%', 'Double speed.', { ZoomSensitivity: '200' }],
+        ['25%', 'Quarter speed.', { ZoomSensitivity: '25' }],
+        ['50%', 'Half speed.', { ZoomSensitivity: '50' }],
+        ['100%', 'Original speed at 60 FPS.', { ZoomSensitivity: '100' }],
+        ['400%', 'Quadruple speed.', { ZoomSensitivity: '400' }],
+      ], 'Mouse wheel zoom speed.'],
       toggle('Edge Pan', 'EdgePan', 'Pan at the screen edges.', 'Use the original map controls.'),
     ],
+    'Zoom Limit': {
+      when: ['FogOfWar', '0'],
+      groups: [toggle('Closer Zoom', 'CloserZoom', 'Zoom closer to the ground.', 'Keep the original zoom limit.')],
+    },
   },
   'Black Market Weapon Icons': {},
   'Vehicle Camera Modes': {},
@@ -205,7 +220,7 @@ function build(project, stage, output, id, version) {
   const info = metadata(id, version);
   const title = info.name;
   const preview = version.endsWith('-preview');
-  const logging = preview && project !== 'Panau Radio';
+  const logging = preview;
   const contents = fs.readdirSync(stage, { recursive: true });
   const asi = contents.find(f => f.endsWith('.asi'));
   const assets = ['Asset Composition', 'Panau Map Tools', 'Black Market Weapon Icons'].includes(project);
@@ -228,7 +243,8 @@ function build(project, stage, output, id, version) {
   }
   let rows = [{ conditions: '', changes: {}, installManifest: Boolean(manifest) }];
   let nextFlag = 0;
-  function groupXml([name, options, intro, dependencies]) {
+  const flags = new Map();
+  function groupXml([name, options, intro, dependencies], when) {
     const i = nextFlag++;
     const comparison = intro && options.map(([label, note]) => label + ' - ' + note).join('\n');
     const plugins = options.map(([label, note, , vanilla], j) => {
@@ -239,7 +255,12 @@ function build(project, stage, output, id, version) {
         '<conditionFlags><flag name="choice' + i + '">option' + j + '</flag></conditionFlags>' +
         typeDescriptor(j === 0, dependencies) + '</plugin>';
     });
-    rows = rows.flatMap(row => options.map(([, , changes, , installManifest], j) => ({
+    options.forEach(([, , changes], j) => {
+      for (const [key, value] of Object.entries(changes))
+        flags.set(key + '=' + value, '<flagDependency flag="choice' + i + '" value="option' + j + '"/>');
+    });
+    rows = rows.flatMap(row => when && row.changes[when[0]] !== when[1] ? [row] :
+      options.map(([, , changes, , installManifest], j) => ({
       conditions: row.conditions + '<flagDependency flag="choice' + i + '" value="option' + j + '"/>',
       changes: { ...row.changes, ...changes },
       installManifest: installManifest ?? row.installManifest,
@@ -249,10 +270,15 @@ function build(project, stage, output, id, version) {
   }
   const diagnostics = toggle('Diagnostic Logging', 'Logging',
     'Record diagnostic messages in the mod log.', 'Disable diagnostic logging.', null, logging);
-  const pages = preview && !assets && project !== 'Vehicle Camera Modes' ? mods[project] : { ...mods[project], Diagnostics: [diagnostics] };
-  const steps = Object.entries(pages).map(([page, groups]) =>
-    '<installStep name="' + escapeXml(page) + '"><optionalFileGroups order="Explicit">' +
-    groups.map(groupXml).join('\n') + '</optionalFileGroups></installStep>');
+  const pages = preview ? mods[project] : { ...mods[project], Diagnostics: [diagnostics] };
+  const steps = Object.entries(pages).map(([page, spec]) => {
+    const { when, groups } = Array.isArray(spec) ? { groups: spec } : spec;
+    const dependency = when && flags.get(when.join('='));
+    assert(!when || dependency, 'Unknown condition for ' + page);
+    const visible = when ? '<visible operator="And">' + dependency + '</visible>' : '';
+    return '<installStep name="' + escapeXml(page) + '">' + visible + '<optionalFileGroups order="Explicit">' +
+      groups.map(group => groupXml(group, when)).join('\n') + '</optionalFileGroups></installStep>';
+  });
   const patterns = rows.map(({ conditions, changes, installManifest }, i) => {
     const settings = configure(template, changes);
     if (!i) assert.equal(settings, template, 'Recommended settings must match source defaults');

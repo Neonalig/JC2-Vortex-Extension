@@ -319,6 +319,7 @@ const frontendEdit = {
 test('loose installation keeps BLZ payloads under the mod ID and INIs at the game root', () => {
   const file = 'a'.repeat(64) + '.bin';
   const base = 'JC2AssetComposition/mods/jc2.map/';
+  assert.ok(plan(['JC2PanauMapTools/settlements.csv']).has('JC2PanauMapTools\\settlements.csv'));
   assert.deepEqual([...plan(['JC2PanauMapTools.ini', 'JC2BlackMarketWeaponIcons.ini', base + file, base + 'other.bin']).keys()],
     ['jc2panaumaptools.ini', 'jc2blackmarketweaponicons.ini', 'JC2AssetComposition\\mods\\jc2.map\\' + file]);
 });
