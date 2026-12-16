@@ -342,11 +342,14 @@ test('scan selects the installed BLZ variant by sorted flags, dependencies and n
     settings: { file: 'JC2PanauMapTools', section: 'Map',
       flags: { InvertWheel: false, CloserZoom: true, EdgePan: true, FogOfWar: true },
       choices: { ZoomSensitivity: [200, 25, 50, 100, 400] }, requires: { FogOfWar: 'CloserZoom' } },
-    contributions: { '11100': [frontendEdit], '01014': [edit] },
+    contributions: { '11100': [frontendEdit], '01014': [frontendEdit], '11114': [edit] },
   };
   await fs.writeFile(file, JSON.stringify(mod));
   assert.doesNotMatch((await scan(root)).report, /Overrides composition|test\.jc2mod/);
-  await fs.writeFile(path.join(root, 'JC2PanauMapTools.ini'), '[map]\nCloserZoom=0\nInvertWheel=1\nzoomsensitivity=400\n');
+  const ini = path.join(root, 'JC2PanauMapTools.ini');
+  await fs.writeFile(ini, '[map]\nCloserZoom=0\nFogOfWar=0\nInvertWheel=1\nzoomsensitivity=400\n');
+  assert.doesNotMatch((await scan(root)).report, /Overrides composition|test\.jc2mod/);
+  await fs.writeFile(ini, '[map]\nCloserZoom=0\nFogOfWar=1\nInvertWheel=1\nzoomsensitivity=400\n');
   const selected = (await scan(root)).report;
   assert.doesNotMatch(selected, /test\.jc2mod/);
   assert.match(selected, /Overrides composition: dropzone\\pda\.blz/);

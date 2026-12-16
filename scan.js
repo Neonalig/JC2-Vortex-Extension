@@ -88,11 +88,14 @@ async function selectContributions(root, mod) {
   if (!names.length || names.length > 8 || names.some(name => !token(name) || typeof flags[name] !== 'boolean'))
     throw new Error('Invalid INI flags');
   const values = await iniSection(path.join(root, file + '.ini'), section);
-  const enabled = name => Boolean(values.get(name.toLowerCase()) ?? flags[name]);
+  const enabled = new Set(names.filter(name => values.get(name.toLowerCase()) ?? flags[name]));
   for (const [name, dependency] of Object.entries(requires)) {
     if (!names.includes(name) || !names.includes(dependency)) throw new Error('Invalid flag dependency');
   }
-  let key = names.map(name => enabled(name) && (!Object.hasOwn(requires, name) || enabled(requires[name])) ? '1' : '0').join('');
+  for (const name of enabled) {
+    if (Object.hasOwn(requires, name)) enabled.add(requires[name]);
+  }
+  let key = names.map(name => enabled.has(name) ? '1' : '0').join('');
   for (const name of Object.keys(choices).sort()) {
     const options = choices[name];
     if (!token(name) || !Array.isArray(options) || !options.length || options.length > 10 ||
