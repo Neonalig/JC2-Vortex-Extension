@@ -127,10 +127,8 @@ const mods = {
     'Fault Reports': [
       toggle('Diagnostics Only', 'DiagnosticsOnly', 'Use stock assets and skip profile changes while tracing crashes. Mod controls and asset edits will be unavailable.',
         'Compose assets and apply control bindings.', null, false),
-      toggle('Trace Workers', 'TraceWorkers', 'Record the active job before worker shutdown. Enable Local Minidump for a stack snapshot.',
-        'Leave the game worker queue unchanged.', null, false),
       toggle('Local Minidump', 'FaultDump',
-        'Save thread snapshots for faults, worker shutdown requests and game exits, including normal exits. Dumps can include private data from memory.',
+        'Save thread snapshots for faults and game exits, including normal exits. Dumps can include private data from memory.',
         'Leave dump collection to Windows.', null, false),
       ['Dump Retention', [
         ['Keep Latest', 'Replace the previous dump from this session.', { DumpRetention: 'Latest' }],
