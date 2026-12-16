@@ -135,7 +135,7 @@ try {
     $choices = @{}
     $defaults = @{}
     $visibility = @{}
-    $count = 1
+    $branches = @{}
     foreach ($group in $groups) {
         $options = $group.SelectNodes('plugins/plugin')
         $default = $group.SelectNodes('plugins/plugin[typeDescriptor/type/@name="Recommended"]')
@@ -148,9 +148,9 @@ try {
                 throw 'Unknown visibility condition'
             }
             $visibility[$group.SelectSingleNode('plugins/plugin/conditionFlags/flag').GetAttribute('name')] = $visible
-            $count += ($count / $choices[$visible.flag].Count) * ($options.Count - 1)
-        } else {
-            $count *= $options.Count
+            $branch = "$($visible.flag)=$($visible.value)"
+            if (!$branches.ContainsKey($branch)) { $branches[$branch] = 1 }
+            $branches[$branch] *= $options.Count
         }
         foreach ($option in $options) {
             $recommended = $null -ne $option.SelectSingleNode('typeDescriptor/type[@name="Recommended"]')
@@ -171,6 +171,17 @@ try {
         $defaults[$key] = $default[0].SelectSingleNode('conditionFlags/flag').InnerText
     }
 
+    # All groups on a conditional page are selected together.
+    $count = 1
+    foreach ($flag in $choices.Keys) {
+        if ($visibility.ContainsKey($flag)) { continue }
+        $ways = 0
+        foreach ($value in $choices[$flag]) {
+            $branch = "$flag=$value"
+            $ways += if ($branches.ContainsKey($branch)) { $branches[$branch] } else { 1 }
+        }
+        $count *= $ways
+    }
     $seen = @{}
     foreach ($pattern in $xml.SelectNodes('/config/conditionalFileInstalls/patterns/pattern')) {
         $conditions = $pattern.SelectNodes('dependencies/flagDependency')

@@ -97,16 +97,39 @@ const mods = {
     Freefall: [
       toggle('Speed-Based Entry', 'SpeedBasedEntry',
         'Use downward speed to enter freefall after jumps, falls, parachute cuts and ladder drops.',
-        'Use the original clearance checks. Entry Speed has no effect.'),
-      ['Entry Speed', [
-        ['16 m/s', 'Enter freefall after a moderate drop.', { EntrySpeed: '16' }],
-        ['12 m/s', 'Enter freefall sooner, even on shorter drops.', { EntrySpeed: '12' }],
-        ['20 m/s', 'Stay feet first longer before entering freefall.', { EntrySpeed: '20' }],
-      ], 'Sets the downward speed needed for Speed-Based Entry.'],
+        'Use the original clearance checks.'),
       toggle('Freefall Camera', 'FreefallCamera',
         'Orbit freely around Rico and smooth automatic turns. Diving and braking leave the camera pitch under your control.',
         'Keep the original camera limits, recentering and automatic pitch changes.'),
     ],
+    'Freefall Entry': {
+      when: ['SpeedBasedEntry', '1'],
+      groups: [
+        ['Entry Speed', [
+          ['10 m/s', 'Use the JC3 downward speed threshold.', { EntrySpeed: '10' }],
+          ['8 m/s', 'Allow slower falls.', { EntrySpeed: '8' }],
+          ['12 m/s', 'Wait for a little more speed.', { EntrySpeed: '12' }],
+          ['16 m/s', 'Require a faster fall.', { EntrySpeed: '16' }],
+          ['20 m/s', 'Require the fastest fall.', { EntrySpeed: '20' }],
+        ], 'Minimum downward speed.'],
+        ['Upright Time', [
+          ['1 second', 'Use the JC3 timer.', { MinimumTimeMs: '1000' }],
+          ['0.35 seconds', 'Check speed sooner.', { MinimumTimeMs: '350' }],
+          ['1.5 seconds', 'Stay upright longer.', { MinimumTimeMs: '1500' }],
+        ], 'Minimum time before checking speed.'],
+        ['Time to Impact', [
+          ['4.5 seconds', 'Use the JC3 freefall threshold.', { ImpactTime: '4.5' }],
+          ['1 second', 'Include the JC3 fast fall range.', { ImpactTime: '1' }],
+          ['6 seconds', 'Reserve freefall for very high drops.', { ImpactTime: '6' }],
+          ['Disabled', 'Skip the impact prediction.', { ImpactTime: '0' }],
+        ], 'Estimated time remaining before landing.'],
+        ['Minimum Drop', [
+          ['4 metres', 'Keep the extra JC2 drop guard.', { MinimumDrop: '4' }],
+          ['Disabled', 'Skip the minimum drop check.', { MinimumDrop: '0' }],
+          ['8 metres', 'Require a longer vertical drop.', { MinimumDrop: '8' }],
+        ], 'Distance fallen from the highest point of the drop.'],
+      ],
+    },
   },
   'Mesh Crash Fix': {
     Audio: [
