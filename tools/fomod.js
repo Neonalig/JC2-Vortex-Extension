@@ -279,7 +279,7 @@ function build(project, stage, output, id, version) {
   }
   if (manifest) required.push(manifest);
   if (!steps.length) required.push(ini);
-  const needsFramework = manifest || ['Grapple Aim Assist', 'Parachute Momentum Fix', 'Panau Map Tools', 'Black Market Weapon Icons'].includes(project);
+  const needsFramework = manifest || ['Vehicle Camera Modes', 'Grapple Aim Assist', 'Parachute Momentum Fix', 'Panau Map Tools', 'Black Market Weapon Icons'].includes(project);
   const requirements = needsFramework ? '<moduleDependencies operator="And">' +
     ['JC2AssetComposition.asi', 'JC2AssetComposition\\compose.enabled'].map(name =>
       '<fileDependency file="' + name + '" state="Active"/>').join('') + '</moduleDependencies>\n' : '';

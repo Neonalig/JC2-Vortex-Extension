@@ -48,7 +48,7 @@ try {
         if ($controls -and @($requiredFiles | Where-Object destination -Like '*.jc2mod.json').Count -ne 1) {
             throw 'Missing required controls manifest'
         }
-        if ($controls -or $pda -or $manualIni -in @('JC2GrappleAimAssist.ini','JC2ParachuteMomentumFix.ini')) {
+        if ($controls -or $pda -or $manualIni -in @('JC2VehicleCameraModes.ini','JC2GrappleAimAssist.ini','JC2ParachuteMomentumFix.ini')) {
             $checks = $xml.SelectNodes('/config/moduleDependencies/fileDependency')
             if ($checks.Count -ne 2 -or ($checks | Where-Object state -NE 'Active') -or
                 (Compare-Object @('JC2AssetComposition.asi','JC2AssetComposition\compose.enabled') @($checks | ForEach-Object file))) {

@@ -47,7 +47,7 @@ try {
             if ($repo -eq 'Black Market Weapon Icons') {
                 $run = "$build/$([guid]::NewGuid())"
                 python -B "$PSScriptRoot/tools/stage-pda.py" "$repo/$builder" $GamePath "$run/stage" $id
-                Publish-Fomod $repo $run $name '0.1.4'
+                Publish-Fomod $repo $run $name '0.1.5'
                 continue
             }
         }
