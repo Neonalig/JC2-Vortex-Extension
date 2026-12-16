@@ -135,7 +135,7 @@ const mods = {
         ['Player', 'Shrink only the player arrow.', { ShrinkIcons: '1' }],
         ['None', 'Keep all icons at their original size.', { ShrinkIcons: '0' }, true],
         ['Everything', 'Shrink the player arrow, map icons, waypoints and dots.', { ShrinkIcons: '2' }],
-      ], 'Reduce icon size to 25% as you zoom past the dot threshold.'],
+      ], 'Shrink icons to 70% of their on-screen size as you zoom past the original limit.'],
       toggle('Cursor Zoom', 'CursorZoom', 'Zoom towards the mouse pointer with the wheel.', 'Zoom around the map centre.'),
       toggle('Invert Wheel', 'InvertWheel', 'Reverse mouse wheel zoom.', 'Keep the original wheel direction.'),
       toggle('Frame Rate Fix', 'FrameRateFix', 'Keep panning and zooming consistent across frame rates.',
