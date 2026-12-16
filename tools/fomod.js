@@ -126,7 +126,7 @@ const mods = {
   'Asset Composition': {
     'Fault Reports': [
       toggle('Local Minidump', 'FaultDump',
-        'Save native game faults to CrashDumps. Dumps can include private data from memory. Handled faults can also trigger capture.',
+        'Save thread snapshots for faults and game exits, including normal exits. Dumps can include private data from memory.',
         'Leave dump collection to Windows.', null, false),
       ['Dump Retention', [
         ['Keep Latest', 'Replace the previous dump from this session.', { DumpRetention: 'Latest' }],
@@ -139,13 +139,15 @@ const mods = {
     Map: [
       toggle('Fog of War', 'FogOfWar', 'Fade icons in from 50% to 85% zoom. Target dots appear above 50% settlement completion and reach full brightness at 85%. Includes Closer Zoom.',
         'Show discovered settlements at any zoom, including 0% completion. Choose the zoom limit on the next page.'),
-      toggle('Invert Wheel', 'InvertWheel', 'Reverse mouse wheel zoom.', 'Keep the original wheel direction.', false, false),
+      toggle('Invert Wheel', 'InvertWheel', 'Reverse mouse wheel zoom.', 'Keep the original wheel direction.'),
       ['Zoom Sensitivity', [
-        ['200%', 'Double speed.', { ZoomSensitivity: '200' }],
+        ['400%', 'Quadruple speed.', { ZoomSensitivity: '400' }],
         ['25%', 'Quarter speed.', { ZoomSensitivity: '25' }],
         ['50%', 'Half speed.', { ZoomSensitivity: '50' }],
         ['100%', 'Original speed at 60 FPS.', { ZoomSensitivity: '100' }],
-        ['400%', 'Quadruple speed.', { ZoomSensitivity: '400' }],
+        ['200%', 'Double speed.', { ZoomSensitivity: '200' }],
+        ['800%', '8x speed.', { ZoomSensitivity: '800' }],
+        ['1600%', '16x speed.', { ZoomSensitivity: '1600' }],
       ], 'Mouse wheel zoom speed.'],
       toggle('Edge Pan', 'EdgePan', 'Pan at the screen edges.', 'Use the original map controls.'),
     ],

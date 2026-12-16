@@ -57,7 +57,7 @@ For setup failures, include the JC2 setup check entries from vortex.log and the 
 
 ## Launch diagnostics
 
-A quick close, nonzero exit, fresh crash report or native exit trace triggers **View Diagnostics** once per launch. The notice clears after 30 seconds, on opening diagnostics, or when you deploy, switch profiles or launch again.
+Asset Composition 0.7.1 records confirmed Exit to Windows requests in `JC2AssetComposition.session`, even with logging off. Vortex flags missing confirmation as an unexpected exit even when Steam returns zero. A nonzero native exit or fresh crash report still triggers **View Diagnostics** after confirmation. Use **Last Launch** on the Mods page for the last completed run in this Vortex session. The notice clears after 30 seconds, on opening diagnostics, or when you deploy, switch profiles or launch again.
 
 When Steam is closed, Vortex requests a Steam launch and warns if startup takes over 60 seconds. A quick close can also be a normal exit. The diagnostic dialog distinguishes first-chance exceptions, exit codes and saved dumps. Vortex reads local reports without sending them.
 
@@ -71,7 +71,7 @@ Run `build-fomods.ps1` with PowerShell 7.4, Node 22, CMake and MSVC Win32 to pac
 
 Supply `-GamePath` with the Steam game directory to include Panau Map Tools and Black Market Weapon Icons. Both use Python 3.10+ and ship separate manifests. Use `-Configuration Release -Preview` for optimized previews with logging enabled. The map installer offers wheel speed, inversion, edge panning and Fog of War. Disable Fog of War to choose the zoom limit. Each PDA mod reads its root INI at startup. Select either with `-Project`. Remove old loose PDA bundles before testing.
 
-Set `VCPKG_ROOT` for Asset Composition. Version 0.7.0 includes the enable marker and options for logging, local minidumps and dump retention. Deploy the framework before installing dependent mods. When reinstalling an older framework archive, supply its missing marker manually or upgrade.
+Set `VCPKG_ROOT` for Asset Composition. Version 0.7.1 includes the enable marker and options for logging, local minidumps and dump retention. Deploy the framework before installing dependent mods. When reinstalling an older framework archive, supply its missing marker manually or upgrade.
 
 Recommended choices match the standalone settings. Vanilla marks the original game behaviour for that option. Parachute Improvements defaults to Glide Carry, Stock Pull and native Reel In. Wingsuit defaults to standard flight with the booster off.
 
