@@ -130,6 +130,8 @@ const mods = {
       toggle('Local Minidump', 'FaultDump',
         'Save thread snapshots for faults and game exits, including normal exits. Dumps can include private data from memory.',
         'Leave dump collection to Windows.', null, false),
+      toggle('Sample Workers', 'SampleWorkers', 'Sample recent jobs without changing worker code. Requires Local Minidump and Diagnostic Logging.',
+        'Skip worker sampling.', null, false),
       ['Dump Retention', [
         ['Keep Latest', 'Replace the previous dump from this session.', { DumpRetention: 'Latest' }],
         ['Keep Multiple', 'Save up to 10 dumps per session.', { DumpRetention: 'Multiple' }],
