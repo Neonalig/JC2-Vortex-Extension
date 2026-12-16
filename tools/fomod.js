@@ -20,7 +20,7 @@ const mods = {
         { RangeMultiplier: String(n) }, n === 1,
       ]), 'Sets the maximum distance for a grapple.'],
       toggle('Click on Miss', 'ClickOnMiss', 'Click without deploying the hook when there is no target.',
-        'Fire the hook even when there is no target.', false, false),
+        'Fire the hook even when there is no target.'),
     ],
     'Snap Margins': [
       ['General Margin', [
