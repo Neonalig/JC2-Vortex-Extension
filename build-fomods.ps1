@@ -1,7 +1,7 @@
 #Requires -Version 7.4
 param(
-    [ValidateSet('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist','Vehicle Camera Modes','Panau Radio','Asset Composition','Panau Map Tools','Black Market Weapon Icons','Black Market Improvements','UI Tweaks')]
-    [string[]]$Project = @('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist','Vehicle Camera Modes','Panau Radio','Asset Composition','UI Tweaks'),
+    [ValidatePattern('^[A-Za-z][A-Za-z0-9]*( [A-Za-z0-9]+)*$')]
+    [string[]]$Project = @('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist','Vehicle Camera Modes','Vehicle Impacts','Panau Radio','Asset Composition','UI Tweaks'),
     [ValidateSet('Release', 'Debug')]
     [string]$Configuration,
     [string]$GamePath,
@@ -41,6 +41,10 @@ Push-Location (Split-Path $PSScriptRoot)
 try {
     foreach ($repo in $Project) {
         if ($repo -eq 'Black Market Improvements') { $repo = 'Black Market Weapon Icons' }
+        $custom = Test-Path -LiteralPath "$repo/fomod.json"
+        if (!$custom -and $repo -notin @('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist','Vehicle Camera Modes','Panau Radio','Asset Composition','Panau Map Tools','Black Market Weapon Icons','UI Tweaks')) {
+            throw "Unknown project $repo. New projects need fomod.json."
+        }
         $build = "$repo/build/vortex-$($Configuration.ToLowerInvariant())"
         if ($pda.ContainsKey($repo)) {
             if (!$GamePath) { throw "Supply -GamePath for $repo." }
@@ -50,13 +54,13 @@ try {
         if ($repo -eq 'Black Market Weapon Icons') {
             $configure += "-DJC2_GAME_PATH:PATH=$GamePath"
         }
-        if ($repo -in @('Vehicle Camera Modes', 'Asset Composition', 'Panau Map Tools', 'Grapple Aim Assist', 'Independent Tether', 'Wingsuit', 'Parachute Momentum Fix', 'Panau Radio')) {
+        if ($repo -ne 'Black Market Weapon Icons') {
             $configure += "-DJC2_PREVIEW=$($Preview -or $Configuration -eq 'Debug')"
         }
         if ($repo -eq 'Vehicle Camera Modes') {
             $configure += '-DCMAKE_MODULE_LINKER_FLAGS_DEBUG=/DEBUG /PDBALTPATH:JC2VehicleCameraModes.pdb'
         }
-        if ($repo -ne 'Falling Control') { $configure += '-DBUILD_TESTING=ON' }
+        $configure += '-DBUILD_TESTING=ON'
         if ($repo -eq 'Asset Composition') {
             if (!$env:VCPKG_ROOT) { throw 'Set VCPKG_ROOT to build Asset Composition.' }
             $zlib = "$env:VCPKG_ROOT/packages/zlib_x86-windows-static-md"
@@ -84,6 +88,7 @@ try {
             continue
         }
         $name = (Get-Item "$run/stage/*.asi").BaseName
+        if ($custom) { $name = 'JC2-' + $repo.Replace(' ', '-') }
         if ($repo -eq 'Parachute Momentum Fix') { $name = 'JC2-Parachute-Improvements' }
         if ($repo -eq 'Wingsuit') { $name = 'JC2-Wingsuit' }
         if ($repo -eq 'UI Tweaks') { $name = 'JC2-UI-Tweaks' }

@@ -20,6 +20,16 @@ Vortex checks Steam libraries, GOG installations and Windows registry entries. T
 - Restore Original is only for legacy manual patches. It requires a matching JustCause2.exe.jc2-original or JustCause2.exe.Backup that reproduces the current executable exactly.
 - Open Dropzone opens the live folder. The scan leaves manual files and generated caches in place.
 
+## Optional Vulkan Renderer
+
+1. Close JC2. Choose Check Setup in the Mods toolbar, then Create DXVK Mod. Existing DXGI or Direct3D 10/11 wrappers block setup.
+2. Confirm the download. Vortex checks the [DXVK 3.2.1 release](https://github.com/doitsujin/dxvk/releases/tag/v3.2.1) and the three Win32 DLLs against SHA-256 hashes. The mod starts disabled.
+3. Enable DXVK and deploy. Check for d3d10core.dll, d3d11.dll and dxgi.dll beside JustCause2.exe. Launch JC2 and check menus, overlays and gameplay.
+4. To restore Direct3D, exit JC2, disable DXVK and redeploy. Check that all three files are gone.
+
+DXVK requires a [compatible Vulkan GPU and driver](https://github.com/doitsujin/dxvk/wiki/Driver-support).
+[Windows support is unofficial](https://github.com/doitsujin/dxvk/wiki/Windows). Performance varies. Remove the DXVK mod to repeat setup.
+
 ## Executable identification
 
 | Exe | SHA-256 |
@@ -114,7 +124,7 @@ The extension adds local JC2 categories on activation and after Nexus category r
 | Parachute Improvements, Wingsuit and Falling Control | Movement |
 | Independent Tether | Grappling Hook |
 | JC2 Asset Composition | Frameworks |
-| JC2 4 GB Patch | Performance |
+| JC2 4 GB Patch, DXVK | Performance |
 | Ultimate ASI Loader | Utilities |
 | Panau Radio and station packs | Audio |
 
@@ -123,5 +133,21 @@ The extension adds local JC2 categories on activation and after Nexus category r
 Run `npm ci --ignore-scripts` once, then `build.ps1` with PowerShell 7. The offline build writes the support ZIP to releases/. The stylesheet targets the JC2 Nexus tile and thumbnail in Vortex 2.11 using the [Steam library capsule and app icon](https://steamdb.info/app/8190/info/). The game logo remains available as a fallback.
 
 Run node --test test.js with Node 22. Set JC2_STOCK to a clean supported executable, JC2_PACKAGE to an extracted extension directory, JC2_LOADER to the official 9.7.4 Win32 ZIP and JC2_DLL to its extracted dinput8.dll for the simulated deployment tests.
+Set JC2_DXVK to the official dxvk-3.2.1.tar.gz to test Vulkan staging and deployment guards.
 
 [Extension guide](https://github.com/Nexus-Mods/Vortex/wiki/MODDINGWIKI-Developers-General-Creating-a-game-extension) | [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v9.7.4) | [Loader license](vendor/LICENSE.txt) | [NTCore 4GB Patch](https://ntcore.com/4gb-patch/)
+
+## Start a Win32 mod
+
+Run from the extension folder with a project cover and the Asset Composition SDK in the sibling checkout.
+
+```powershell
+./tools/new-mod.ps1 -Name 'Example Mod' -Cover ./artwork/cover.png -Category Movement -Description 'Example movement controls.'
+./build-fomods.ps1 -Project 'Example Mod' -Configuration Release -Preview
+```
+
+Use a unique folder name. The starter creates a sibling directory and leaves existing projects alone.
+The starter initializes Git on main. Implement the feature in src/Plugin.cpp and add tests in tests/Smoke.cpp.
+Keep the first choice in each fomod.json group in sync with the INI and C++ defaults.
+Use a project-specific 1280 x 720 PNG for artwork/cover.png and add gameplay checks to INSTALL.md before distribution.
+Omit -Preview for release builds. The shared builder runs CTest and checks the installer combinations.

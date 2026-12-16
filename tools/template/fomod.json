@@ -1,0 +1,12 @@
+{
+  "category": "",
+  "description": "",
+  "pages": {
+    "General": [
+      ["Enable Mod", [
+        ["Enabled", "Enable Mod Title.", {"Enabled":"1"}],
+        ["Disabled", "Keep the original behaviour.", {"Enabled":"0"}, true]
+      ]]
+    ]
+  }
+}

@@ -21,6 +21,8 @@ const mods = {
       ]), 'Sets the maximum distance for a grapple.'],
       toggle('Click on Miss', 'ClickOnMiss', 'Click without deploying the hook when there is no target.',
         'Fire the hook even when there is no target.'),
+      toggle('Step Over', 'StepOver', 'Hold Move Forward on a wall to jump over a clear ledge.',
+        'Keep manual wall jumps.', false, false),
     ],
     'Snap Margins': [
       ['General Margin', [
@@ -70,6 +72,9 @@ const mods = {
   },
   'Parachute Momentum Fix': {
     Parachute: [
+      toggle('Air Brake', 'AirBrake',
+        'Hold Crouch (Left Ctrl by default) to slow down in free glide.',
+        'Keep the stock glide controls.'),
       ['Launch Momentum', [
         ['Glide Carry', 'Keep forward speed between physics updates for a smoother glide.', { Mode: 'GlideCarry' }],
         ['Native', 'Let the game handle momentum, including sudden speed loss.', { Mode: 'Native' }, true],
@@ -88,6 +93,9 @@ const mods = {
   },
   Wingsuit: {
     Wingsuit: [
+      toggle('Impact Voice', 'ImpactVoice',
+        'Play a grunt on extra impact damage. Requires Asset Composition 0.7.8 or later.',
+        'Keep only the original reactions.'),
       toggle('Wingsuit Booster', 'WingsuitBooster.Enabled',
         'Hold Deploy Wingsuit to launch. Boost in flight with limited thrust that recharges.',
         'Glide with standard wingsuit flight.', false, false),
@@ -118,8 +126,8 @@ const mods = {
           ['1.5 seconds', 'Stay upright longer.', { MinimumTimeMs: '1500' }],
         ], 'Minimum time before checking speed.'],
         ['Time to Impact', [
-          ['4.5 seconds', 'Use the JC3 freefall threshold.', { ImpactTime: '4.5' }],
           ['1 second', 'Include the JC3 fast fall range.', { ImpactTime: '1' }],
+          ['4.5 seconds', 'Use the JC3 freefall threshold.', { ImpactTime: '4.5' }],
           ['6 seconds', 'Reserve freefall for very high drops.', { ImpactTime: '6' }],
           ['Disabled', 'Skip the impact prediction.', { ImpactTime: '0' }],
         ], 'Estimated time remaining before landing.'],
@@ -163,6 +171,13 @@ const mods = {
       toggle('Fog of War', 'FogOfWar', 'Reveal remaining targets above 50% location completion. Full brightness at 85%. Includes Closer Zoom.',
         'Reveal remaining targets at any discovered location when zoomed in. Choose the zoom limit on the next page.'),
       toggle('Show SAMs', 'ShowSAMs', 'Mark SAM sites with purple dots.', 'Hide SAM sites.', false, false),
+      toggle('Radar Dots', 'RadarDots', 'Show nearby map dots on the radar. Requires Asset Composition 0.7.7 or later.',
+        'Keep dots on the PDA and beacon maps only.', false, false),
+      ['Faction Items', [
+        ['Nearest Settlement Discovered', 'Reveal each item when you discover the nearest settlement.', { FactionItems: '1' }],
+        ['Never', 'Hide faction items.', { FactionItems: '0' }, true],
+        ['Always', 'Show items even in undiscovered areas.', { FactionItems: '2' }],
+      ], 'Green dots mark uncollected black boxes, drug drops and skulls.'],
       ['Shrink Icons', [
         ['Player', 'Shrink only the player arrow.', { ShrinkIcons: '1' }],
         ['None', 'Keep all icons at their original size.', { ShrinkIcons: '0' }, true],
@@ -182,6 +197,12 @@ const mods = {
   },
   'Black Market Weapon Icons': {},
   'UI Tweaks': {
+    Gameplay: [
+      toggle('Reel Buffer', 'ReelBuffer',
+        'Remember the last 1, 2 or 3 tap for up to 1.2 seconds during a reel.', 'Keep the stock slot controls.'),
+      toggle('Quick Aim', 'QuickAim',
+        'Tap Fine Aim to draw and aim with the last single slot.', 'Draw before entering fine aim.'),
+    ],
     Navigation: [toggle('Menu Shortcuts', 'MenuShortcuts',
       'Go back with Ctrl, Backspace or Mouse Back. Confirm with Numpad Enter or Mouse Forward.',
       'Keep the original menu controls.'),
@@ -194,6 +215,15 @@ const mods = {
       toggle('Live Radio', 'LiveRadio',
         'Join broadcasts in progress. Stations keep playing while you are away.',
         'Start a new song or announcement when changing stations.', null),
+      toggle('Radio Ducking', 'DuckRadio',
+        'Fade out the station during game music and lower it during mission dialogue.',
+        'Keep the station at full volume during music and dialogue.', null),
+      ['Remember on Hijack', [
+        ['Same Vehicle Type', 'Recall the last setting for this type of vehicle.', { RememberHijack: '2' }],
+        ['Same Model', 'Recall the last setting for this model.', { RememberHijack: '1' }],
+        ['Always', 'Recall the last setting from any vehicle.', { RememberHijack: '3' }],
+        ['Never', 'Use the random station chance on every hijack.', { RememberHijack: '0' }],
+      ], 'Remember the station or Radio Off. With no match, the radio has a 35% chance to start on a random station.'],
     ],
   },
 };
@@ -262,9 +292,19 @@ function frameworkOptions(preview) {
   return { Diagnostics: groups };
 }
 
+function checkCover(file) {
+  const png = fs.readFileSync(file);
+  assert(png.length >= 33 && png.toString('hex', 0, 8) === '89504e470d0a1a0a' &&
+    png.toString('ascii', 12, 16) === 'IHDR' && png.readUInt32BE(16) === 1280 && png.readUInt32BE(20) === 720,
+    'Expected a 1280 x 720 PNG cover: ' + file);
+}
+
 function build(project, stage, output, id, version) {
-  assert(Object.hasOwn(mods, project), 'Unsupported FOMOD project: ' + project);
-  const info = metadata(id, version);
+  const custom = !Object.hasOwn(mods, project);
+  const config = custom ? JSON.parse(fs.readFileSync(path.join(project, 'fomod.json'), 'utf8')) : null;
+  const info = custom ? { name: project, version, author: require('../info.json').author,
+    category: config.category, description: config.description } : metadata(id, version);
+  assert(info.category && info.description, 'Missing FOMOD metadata');
   const title = info.name;
   const preview = version.endsWith('-preview');
   const logging = preview;
@@ -276,7 +316,7 @@ function build(project, stage, output, id, version) {
   const manifest = !assets && contents.find(f => f.endsWith('.jc2mod.json'));
   assert.equal(Boolean(manifest), ['Independent Tether', 'Wingsuit', 'Panau Radio'].includes(project));
   const coverPath = path.join(project, 'artwork', 'cover.png');
-  assert(fs.existsSync(coverPath), 'Missing FOMOD cover: ' + coverPath);
+  checkCover(coverPath);
   const cover = 'fomod\\cover.png';
   const template = configure(fs.readFileSync(path.join(stage, ini), 'utf8'), {
     Logging: logging ? '1' : '0',
@@ -316,7 +356,8 @@ function build(project, stage, output, id, version) {
   }
   const diagnostics = toggle('Diagnostic Logging', 'Logging',
     'Record diagnostic messages in the mod log.', 'Disable diagnostic logging.', null, logging);
-  const pages = project === 'Asset Composition' ? frameworkOptions(preview) : preview ? mods[project] : { ...mods[project], Diagnostics: [diagnostics] };
+  const options = custom ? config.pages : mods[project];
+  const pages = project === 'Asset Composition' ? frameworkOptions(preview) : preview ? options : { ...options, Diagnostics: [diagnostics] };
   const steps = Object.entries(pages).map(([page, spec]) => {
     const { when, groups } = Array.isArray(spec) ? { groups: spec } : spec;
     const dependency = when && flags.get(when.join('='));
@@ -355,6 +396,7 @@ function build(project, stage, output, id, version) {
 }
 
 function buildAssets(project, stage, output, id, version) {
+  checkCover(path.join(project, 'artwork', 'cover.png'));
   const info = metadata(id, version);
   const files = fs.readdirSync(stage, { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile())
@@ -371,7 +413,8 @@ function buildAssets(project, stage, output, id, version) {
 
 if (require.main === module) {
   const [mode, ...args] = process.argv.slice(2);
-  if (mode === '--assets') buildAssets(...args);
+  if (mode === '--check-cover') checkCover(args[0]);
+  else if (mode === '--assets') buildAssets(...args);
   else build(mode, ...args);
 }
 module.exports = { writePackage, file };
