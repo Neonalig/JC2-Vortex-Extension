@@ -57,9 +57,9 @@ For setup failures, include the JC2 setup check entries from vortex.log and the 
 
 ## Launch diagnostics
 
-A quick close, fresh JC2 crash report or native exit trace in a JC2 log triggers **View Diagnostics** once per launch. The notice clears after 30 seconds, on opening diagnostics, or when you deploy, switch profiles or launch again.
+A quick close, nonzero exit, fresh crash report or native exit trace triggers **View Diagnostics** once per launch. The notice clears after 30 seconds, on opening diagnostics, or when you deploy, switch profiles or launch again.
 
-Launch monitoring follows the JC2 process tracked by Vortex. A quick close can also be a normal exit. The extension reads existing reports and dumps without creating or sending them.
+When Steam is closed, Vortex requests a Steam launch and warns if startup takes over 60 seconds. A quick close can also be a normal exit. The diagnostic dialog distinguishes first-chance exceptions, exit codes and saved dumps. Vortex reads local reports without sending them.
 
 ## FOMOD
 
@@ -69,9 +69,9 @@ Each ZIP supports Vortex and manual installation. For a manual install, extract 
 
 Run `build-fomods.ps1` with PowerShell 7.4, Node 22, CMake and MSVC Win32 to package sibling ASI projects. Use `-Project Wingsuit` to build just one. Choose one configuration per run. `-Configuration Release` offers Diagnostic Logging and defaults it off. `-Configuration Debug` sets logging in the preview INI. Most previews enable logging. Panau Radio defaults it off. Each ZIP appears in the corresponding `releases` folder. Reinstall in Vortex to change installer options.
 
-Supply `-GamePath` with the Steam game directory to include Panau Map Tools and Black Market Weapon Icons. Both use Python 3.10+ and ship separate preview manifests. Select either with `-Project`. Remove old loose PDA bundles before testing.
+Supply `-GamePath` with the Steam game directory to include Panau Map Tools and Black Market Weapon Icons. Both use Python 3.10+ and ship separate manifests. Use `-Configuration Release -Preview` for optimized previews with logging enabled. The map installer offers all four toggles. Each PDA mod reads its root INI at startup. Select either with `-Project`. Remove old loose PDA bundles before testing.
 
-Set `VCPKG_ROOT` for Asset Composition. Version 0.5.0 includes the enable marker and a required-files FOMOD. Deploy the framework before installing dependent mods. When reinstalling an older framework archive, supply its missing marker manually or upgrade.
+Set `VCPKG_ROOT` for Asset Composition. Version 0.6.0 includes the enable marker and options for logging and local minidumps. Deploy the framework before installing dependent mods. When reinstalling an older framework archive, supply its missing marker manually or upgrade.
 
 Recommended choices match the standalone settings. Vanilla marks the original game behaviour for that option. Parachute Improvements defaults to Glide Carry, Stock Pull and native Reel In. Wingsuit defaults to standard flight with the booster off.
 

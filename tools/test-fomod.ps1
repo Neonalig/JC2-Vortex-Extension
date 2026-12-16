@@ -24,14 +24,22 @@ try {
     }
     if ($Unified) {
         $plugins = @($zip.Entries | Where-Object FullName -Like '*.asi')
-        if ($plugins.Count -ne 1 -or $plugins[0].Name -ne $plugins[0].FullName) {
+        $pda = $info.fomod.Name -in @('Panau Map Tools', 'Black Market Weapon Icons')
+        if (!$pda -and ($plugins.Count -ne 1 -or $plugins[0].Name -ne $plugins[0].FullName)) {
             throw 'Expected one ASI at the root'
         }
-        $manualIni = [IO.Path]::ChangeExtension($plugins[0].Name, '.ini')
+        $manualIni = if ($pda) { 'JC2' + $info.fomod.Name.Replace(' ', '') + '.ini' }
+                     else { [IO.Path]::ChangeExtension($plugins[0].Name, '.ini') }
         $requiredFiles = $xml.SelectNodes('/config/requiredInstallFiles/file')
         $requiredPlugin = @($requiredFiles | Where-Object {
             $_.source -eq $plugins[0].Name -and $_.destination -eq $plugins[0].Name
         })
+        if ($pda) {
+            $requiredPlugin = @($requiredFiles | Where-Object destination -Like '*.jc2mod.json')
+            if ($plugins.Count -or !($requiredFiles | Where-Object destination -Like '*.bin')) {
+                throw 'Expected PDA manifest and payloads only'
+            }
+        }
         $hasOptions = $xml.SelectNodes('//group').Count -gt 0
         $requiredIni = @($requiredFiles | Where-Object destination -Like '*.ini')
         if (!$zip.GetEntry($manualIni) -or $requiredPlugin.Count -ne 1 -or
@@ -43,7 +51,8 @@ try {
         $logging = if ($preview -and $manualIni -ne 'JC2PanauRadio.ini') { '1' } else { '0' }
         $logFlags = @{}
         $logGroups = $xml.SelectNodes('//group[@name="Diagnostic Logging"]')
-        $expectedLogGroups = if ($preview) { 0 } else { 1 }
+        $fixedLogging = $preview -and !$pda -and $manualIni -notin @('JC2VehicleCameraModes.ini','JC2AssetComposition.ini')
+        $expectedLogGroups = if ($fixedLogging) { 0 } else { 1 }
         if ($logGroups.Count -ne $expectedLogGroups) { throw "Expected $expectedLogGroups Diagnostic Logging groups" }
         foreach ($option in $xml.SelectNodes('//group[@name="Diagnostic Logging"]/plugins/plugin')) {
             if ($option.name -match '\(vanilla\)') { throw 'Diagnostic Logging is a mod setting' }
@@ -55,7 +64,7 @@ try {
                 default { throw "Unexpected logging choice $($option.name)" }
             }
         }
-        if (!$preview -and ($logFlags.Count -ne 2 -or '0' -notin $logFlags.Values -or '1' -notin $logFlags.Values)) {
+        if (!$fixedLogging -and ($logFlags.Count -ne 2 -or '0' -notin $logFlags.Values -or '1' -notin $logFlags.Values)) {
             throw 'Expected logging on and off choices'
         }
         $iniLogging = @{}
@@ -165,7 +174,7 @@ try {
             if ($inis[0].destination -ne $manualIni -or ($isDefault -and $inis[0].source -ne $manualIni)) {
                 throw "Unexpected INI mapping for $key"
             }
-            $expectedLogging = if ($preview) { $logging } else { $logFlags[$selected[$logFlagName]] }
+            $expectedLogging = if ($fixedLogging) { $logging } else { $logFlags[$selected[$logFlagName]] }
             if ($iniLogging[$inis[0].source.Replace('\','/')] -ne $expectedLogging) {
                 throw "Unexpected Logging selection for $key"
             }

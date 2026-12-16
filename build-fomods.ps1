@@ -5,6 +5,7 @@ param(
     [ValidateSet('Release', 'Debug')]
     [string]$Configuration,
     [string]$GamePath,
+    [switch]$Preview,
     [string]$Schema
 )
 
@@ -16,17 +17,14 @@ if (-not $Configuration) {
 }
 
 $schemaPath = if ($Schema) { (Resolve-Path -LiteralPath $Schema).Path }
-function Publish-Fomod($repo, $run, $name, $packageVersion, [switch]$Assets) {
+function Publish-Fomod($repo, $run, $name, $packageVersion) {
     New-Item -ItemType Directory -Force "$repo/releases" | Out-Null
+    if ($Preview -or $Configuration -eq 'Debug') { $packageVersion += '-preview' }
     $zip = "$run/$name-$packageVersion.zip"
     $package = "$run/package"
-    if ($Assets) {
-        node "$PSScriptRoot/tools/fomod.js" --assets $repo "$run/stage" $package $name $packageVersion
-    } else {
-        node "$PSScriptRoot/tools/fomod.js" $repo "$run/stage" "$run/package" $name $packageVersion
-    }
+    node "$PSScriptRoot/tools/fomod.js" $repo "$run/stage" $package $name $packageVersion
     Compress-Archive "$package/*" -DestinationPath $zip
-    & "$PSScriptRoot/tools/test-fomod.ps1" -Archive $zip -Schema $schemaPath -Unified:(!$Assets)
+    & "$PSScriptRoot/tools/test-fomod.ps1" -Archive $zip -Schema $schemaPath -Unified
     Move-Item -LiteralPath $zip -Destination "$repo/releases" -Force
     Write-Output "$repo/releases/$(Split-Path -Leaf $zip)"
 }
@@ -48,7 +46,7 @@ try {
             $builder, $id, $name = $pda[$repo]
             $run = "$build/$([guid]::NewGuid())"
             python -B "$PSScriptRoot/tools/stage-pda.py" "$repo/$builder" $GamePath "$run/stage" $id
-            Publish-Fomod $repo $run $name '0.1.2-preview' -Assets
+            Publish-Fomod $repo $run $name '0.1.3'
             continue
         }
         $configure = @("-DCMAKE_CONFIGURATION_TYPES=$Configuration")
@@ -77,14 +75,13 @@ try {
         $run = "$build/$([guid]::NewGuid())"
         cmake --install $build --config $Configuration --prefix "$run/stage"
         $version = (Select-String "^CMAKE_PROJECT_VERSION:STATIC=(.+)$" "$build/CMakeCache.txt").Matches[0].Groups[1].Value
-        $packageVersion = if ($Configuration -eq 'Debug') { "$version-preview" } else { $version }
         $name = (Get-Item "$run/stage/*.asi").BaseName
         if ($repo -eq 'Parachute Momentum Fix') { $name = 'JC2-Parachute-Improvements' }
         if ($repo -eq 'Wingsuit') { $name = 'JC2-Wingsuit' }
         if ($repo -eq 'Vehicle Camera Modes') { $name = 'JC2-Vehicle-Camera-Modes' }
         if ($repo -eq 'Panau Radio') { $name = 'JC2-Panau-Radio' }
         if ($repo -eq 'Asset Composition') { $name = 'JC2-Asset-Composition' }
-        Publish-Fomod $repo $run $name $packageVersion -Assets:($repo -eq 'Asset Composition')
+        Publish-Fomod $repo $run $name $version
     }
 } finally {
     Pop-Location

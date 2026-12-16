@@ -123,6 +123,23 @@ const mods = {
         'Use the stock grapple reel camera.'),
     ],
   },
+  'Asset Composition': {
+    'Fault Reports': [
+      toggle('Local Minidump', 'FaultDump',
+        'Save the first native game fault to CrashDumps. A dump can include private data from memory. A handled fault can also trigger capture.',
+        'Leave dump collection to Windows.', null, false),
+    ],
+  },
+  'Panau Map Tools': {
+    Map: [
+      toggle('Closer Zoom', 'CloserZoom', 'Zoom closer to the ground.', 'Keep the original zoom limit.'),
+      toggle('Invert Wheel', 'InvertWheel', 'Reverse mouse wheel zoom.', 'Keep the original wheel direction.', false, false),
+      toggle('Fog of War', 'FogOfWar', 'Fade icons in between 50% and 85% zoom.',
+        'Show discovered settlements at any zoom, including 0% completion.'),
+      toggle('Edge Pan', 'EdgePan', 'Pan at the screen edges.', 'Use the original map controls.'),
+    ],
+  },
+  'Black Market Weapon Icons': {},
   'Vehicle Camera Modes': {},
   'Panau Radio': {
     Radio: [
@@ -191,8 +208,10 @@ function build(project, stage, output, id, version) {
   const logging = preview && project !== 'Panau Radio';
   const contents = fs.readdirSync(stage, { recursive: true });
   const asi = contents.find(f => f.endsWith('.asi'));
-  const ini = asi.replace(/\.asi$/, '.ini');
-  const manifest = contents.find(f => f.endsWith('.jc2mod.json'));
+  const assets = ['Asset Composition', 'Panau Map Tools', 'Black Market Weapon Icons'].includes(project);
+  const ini = contents.find(f => f.endsWith('.ini') && path.dirname(f) === '.');
+  assert(ini, 'Missing root INI');
+  const manifest = !assets && contents.find(f => f.endsWith('.jc2mod.json'));
   assert.equal(Boolean(manifest), ['Independent Tether', 'Wingsuit', 'Panau Radio'].includes(project));
   const coverPath = path.join(project, 'artwork', 'cover.png');
   assert(fs.existsSync(coverPath), 'Missing FOMOD cover: ' + coverPath);
@@ -230,7 +249,7 @@ function build(project, stage, output, id, version) {
   }
   const diagnostics = toggle('Diagnostic Logging', 'Logging',
     'Record diagnostic messages in the mod log.', 'Disable diagnostic logging.', null, logging);
-  const pages = preview ? mods[project] : { ...mods[project], Diagnostics: [diagnostics] };
+  const pages = preview && !assets && project !== 'Vehicle Camera Modes' ? mods[project] : { ...mods[project], Diagnostics: [diagnostics] };
   const steps = Object.entries(pages).map(([page, groups]) =>
     '<installStep name="' + escapeXml(page) + '"><optionalFileGroups order="Explicit">' +
     groups.map(groupXml).join('\n') + '</optionalFileGroups></installStep>');
@@ -243,7 +262,8 @@ function build(project, stage, output, id, version) {
     return '<pattern><dependencies operator="And">' + conditions + '</dependencies><files>' +
       file(source, ini) + controls + '</files></pattern>';
   });
-  const required = [asi];
+  const required = assets ? contents.filter(f => f !== ini && fs.statSync(path.join(stage, f)).isFile())
+    .map(f => f.replaceAll(path.sep, '\\')) : [asi];
   if (project === 'Panau Radio') {
     required.push(...['icon-off.png', 'arc.png', 'title.png', 'station.png', 'selection.png',
       'power-on.wav', 'power-off.wav', 'station-change.wav', 'tune.wav']
