@@ -43,6 +43,18 @@ try {
                 }
             } elseif ($plugins.Count) { throw 'Unexpected ASI in the icons package' }
         }
+        $framework = $manualIni -eq 'JC2AssetComposition.ini'
+        $controls = $manualIni -in @('JC2IndependentTether.ini','JC2Wingsuit.ini','JC2PanauRadio.ini')
+        if ($controls -and @($requiredFiles | Where-Object destination -Like '*.jc2mod.json').Count -ne 1) {
+            throw 'Missing required controls manifest'
+        }
+        if ($controls -or $pda -or $manualIni -in @('JC2GrappleAimAssist.ini','JC2ParachuteMomentumFix.ini')) {
+            $checks = $xml.SelectNodes('/config/moduleDependencies/fileDependency')
+            if ($checks.Count -ne 2 -or ($checks | Where-Object state -NE 'Active') -or
+                (Compare-Object @('JC2AssetComposition.asi','JC2AssetComposition\compose.enabled') @($checks | ForEach-Object file))) {
+                throw 'Missing framework requirements'
+            }
+        }
         $hasOptions = $xml.SelectNodes('//group').Count -gt 0
         $requiredIni = @($requiredFiles | Where-Object destination -Like '*.ini')
         if (!$zip.GetEntry($manualIni) -or $requiredPlugin.Count -ne 1 -or
@@ -61,12 +73,15 @@ try {
             $flag = $option.SelectSingleNode('conditionFlags/flag')
             $logFlagName = $flag.GetAttribute('name')
             $logFlags[$flag.InnerText] = switch -Regex ($option.name) {
+                '^Errors Only$' { 'Errors' }
+                '^Verbose$' { '1' }
+                '^Off(?: |$)' { '0' }
                 '^Enabled(?: \(|$)' { '1' }
                 '^Disabled(?: \(|$)' { '0' }
                 default { throw "Unexpected logging choice $($option.name)" }
             }
         }
-        if (!$preview -and ($logFlags.Count -ne 2 -or '0' -notin $logFlags.Values -or '1' -notin $logFlags.Values)) {
+        if (!$preview -and ($logFlags.Count -ne (2 + [int]$framework) -or '0' -notin $logFlags.Values -or '1' -notin $logFlags.Values)) {
             throw 'Expected logging on and off choices'
         }
         $iniLogging = @{}
@@ -76,8 +91,14 @@ try {
             }
             $reader = [IO.StreamReader]::new($entry.Open())
             try {
-                $settings = [regex]::Matches($reader.ReadToEnd(), '(?m)^Logging=([^\r\n]*)')
-                if ($settings.Count -ne 1 -or $settings[0].Groups[1].Value -notin @('0', '1')) {
+                $contents = $reader.ReadToEnd()
+                if ($framework) {
+                    $fields = ConvertFrom-StringData ($contents -replace '(?m)^(?:;|\[).*$', '')
+                    if ($fields.SampleWorkers -ne $fields.FaultDump -or
+                        ($fields.FaultDump -eq '0' -and $fields.DumpRetention -ne 'Latest')) { throw 'Invalid dump configuration' }
+                }
+                $settings = [regex]::Matches($contents, '(?m)^Logging=([^\r\n]*)')
+                if ($settings.Count -ne 1 -or $settings[0].Groups[1].Value -notin @('0', '1', 'Errors')) {
                     throw "Expected one valid Logging setting in $($entry.FullName)"
                 }
                 $iniLogging[$entry.FullName] = $settings[0].Groups[1].Value
@@ -112,29 +133,9 @@ try {
     $count = 1
     foreach ($group in $groups) {
         $options = $group.SelectNodes('plugins/plugin')
-        $default = $group.SelectNodes('plugins/plugin[typeDescriptor/type/@name="Recommended" or typeDescriptor/dependencyType/defaultType/@name="Recommended"]')
-        $conditional = $group.SelectNodes('plugins/plugin/typeDescriptor/dependencyType')
+        $default = $group.SelectNodes('plugins/plugin[typeDescriptor/type/@name="Recommended"]')
         if ($group.type -ne 'SelectExactlyOne' -or $default.Count -ne 1) {
             throw "Expected one default for $($group.name)"
-        }
-        if ($conditional.Count) {
-            $required = @('JC2AssetComposition.asi', 'JC2AssetComposition\compose.enabled')
-            if ($conditional.Count -ne 2 -or $options.Count -ne 2 -or
-                $default[0].name -notin @('Standalone', 'Default Keys') -or
-                $options[0].name -ne 'Asset Composition' -or
-                $conditional[0].patterns.pattern.type.name -ne 'Recommended' -or
-                $conditional[1].patterns.pattern.type.name -ne 'Optional') {
-                throw "Expected complementary controls options for $($group.name)"
-            }
-            foreach ($optionType in $conditional) {
-                $patterns = $optionType.SelectNodes('patterns/pattern')
-                $checks = $optionType.SelectNodes('patterns/pattern/dependencies/fileDependency')
-                if ($patterns.Count -ne 1 -or $patterns[0].dependencies.operator -ne 'And' -or
-                    $checks.Count -ne 2 -or ($checks | Where-Object state -NE 'Active') -or
-                    (Compare-Object $required @($checks | ForEach-Object file))) {
-                    throw "Invalid controls dependency in $($group.name)"
-                }
-            }
         }
         $visible = $group.SelectSingleNode('ancestor::installStep/visible/flagDependency')
         if ($visible) {

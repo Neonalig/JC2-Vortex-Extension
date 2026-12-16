@@ -290,6 +290,23 @@ test('exit dumps report the last first-chance exception preceding the native exi
   assert.deepEqual(result.captures, []);
 });
 
+test('a separate crash dump preserves the last first-chance context without attributing an exit', async t => {
+  const root = await fixture(t);
+  const stop = Date.now();
+  const launch = { root, start: stop - 120_000, stop };
+  await fs.writeFile(path.join(root, 'JC2AssetComposition.log'), [
+    '[100] First-chance exception 0xC0000005 at JustCause2.exe+0x1',
+    'Event thread 1 active handler: Old::Update.',
+    '[500] First-chance exception 0xC0000005 at JustCause2.exe+0x2',
+    'Event thread 2 active handler: Example::Update.',
+  ].join('\n'));
+  assert.equal(await inspectLaunch(launch), undefined);
+  await fs.writeFile(path.join(root, 'JustCause2.exe.20261216140333.dmp'), 'external dump');
+  const result = await inspectLaunch(launch);
+  assert.equal(result.handlers, undefined);
+  assert.equal(result.faultHandlers, 'Event thread 2 active handler: Example::Update.');
+});
+
 test('launch diagnostics report a native exit after a long session', async t => {
   const root = await fixture(t);
   const log = path.join(root, 'JC2GrappleAimAssist.log');

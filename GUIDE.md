@@ -73,13 +73,13 @@ Run `build-fomods.ps1` with PowerShell 7.4, Node 22, CMake and MSVC Win32 to pac
 
 Supply `-GamePath` with the Steam game directory to include Panau Map Tools and Black Market Weapon Icons. Both use Python 3.10+ and ship separate manifests. Use `-Configuration Release -Preview` for optimized previews with logging enabled. The map installer offers a frame rate fix, cursor zoom, wheel inversion, edge panning and Fog of War. Disable Fog of War to choose the zoom limit. Each PDA mod reads its root INI at startup. Select either with `-Project`. Remove old loose PDA bundles before testing.
 
-Set `VCPKG_ROOT` for Asset Composition. Version 0.7.1 includes the enable marker and options for logging, local minidumps and dump retention. Deploy the framework before installing dependent mods. When reinstalling an older framework archive, supply its missing marker manually or upgrade.
+Set `VCPKG_ROOT` for Asset Composition. Version 0.7.6 includes the enable marker, logging levels and crash dump settings. Deploy the framework before installing dependent mods. When reinstalling an older framework archive, supply its missing marker manually or upgrade.
 
 Recommended choices match the standalone settings. Vanilla marks the original game behaviour for that option. Parachute Improvements defaults to Glide Carry, Stock Pull and native Reel In. Wingsuit defaults to standard flight with the booster off.
 
 Local ZIPs supply their name, version, author, description and category through `fomod/info.xml`. Use `Groups/element` for the category name. A local PNG, JPEG or WebP in `ModuleConfig.xml` under `moduleImage` supplies the fallback cover. Nexus downloads retain listing metadata. Renaming a ZIP is safe. Reinstall previously added archives to refresh their metadata.
 
-The Wingsuit, Independent Tether and Panau Radio FOMODs recommend Asset Composition when both its ASI and `JC2AssetComposition/compose.enabled` are deployed. Otherwise they recommend Standalone. The extension supplies the file list. Each installer defines its own choices and defaults.
+Deploy Asset Composition 0.7.6 or later before installing Wingsuit, Independent Tether or Panau Radio. Their FOMODs require the ASI and `JC2AssetComposition/compose.enabled` and always install the Controls manifests.
 
 ### Cross-mod dependencies
 

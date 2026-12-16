@@ -4,13 +4,6 @@ const assert = require('assert/strict');
 
 const { metadata } = require('./metadata');
 
-function controls(composition, standalone, required = true) {
-  return ['Controls Integration', [
-    ['Asset Composition', composition, {}, false, true],
-    [required ? 'Default Keys' : 'Standalone', standalone, {}, false, false],
-  ], required ? 'Requires Asset Composition 0.7.5 even with default keys.' : 'Asset Composition is installed separately.', ['JC2AssetComposition.asi', 'JC2AssetComposition\\compose.enabled']];
-}
-
 function toggle(name, key, on, off, vanilla = false, recommended = true) {
   const choice = enabled => [
     enabled ? 'Enabled' : 'Disabled', enabled ? on : off,
@@ -53,8 +46,6 @@ const mods = {
       toggle('Initial Tug', 'InitialTug',
         'Give props and vehicles a quick tug as the second anchor attaches.',
         'Attach the second anchor without the initial jolt. You can still retract the tether manually.', true),
-      controls('Add Release Tether and Retract Tether to Key Mapping.',
-        'Use V to release and B to retract when those keys are free.'),
       toggle('Cancel Reel', 'CancelReel',
         'Press Crouch (Left Ctrl by default) to cancel a grapple reel.',
         'Disable the Cancel Reel action and prompt added by Independent Tether.', false),
@@ -83,8 +74,6 @@ const mods = {
       toggle('Wingsuit Booster', 'WingsuitBooster.Enabled',
         'Hold Deploy Wingsuit to launch. Boost in flight with limited thrust that recharges.',
         'Glide with standard wingsuit flight.', false, false),
-      controls('Add the Wingsuit Controls page, saved bindings and the deploy HUD prompt.',
-        'Use the default keyboard and mouse controls.'),
     ],
   },
   'Falling Control': {
@@ -123,22 +112,7 @@ const mods = {
         'Use the stock grapple reel camera.'),
     ],
   },
-  'Asset Composition': {
-    'Fault Reports': [
-      toggle('Diagnostics Only', 'DiagnosticsOnly', 'Use stock assets and skip profile changes while tracing crashes. Mod controls and asset edits will be unavailable.',
-        'Compose assets and apply control bindings.', null, false),
-      toggle('Local Minidump', 'FaultDump',
-        'Save thread snapshots for faults and game exits, including normal exits. Dumps can include private data from memory.',
-        'Leave dump collection to Windows.', null, false),
-      toggle('Sample Workers', 'SampleWorkers', 'Sample recent jobs without changing worker code. Requires Local Minidump and Diagnostic Logging.',
-        'Skip worker sampling.', null, false),
-      ['Dump Retention', [
-        ['Keep Latest', 'Replace the previous dump from this session.', { DumpRetention: 'Latest' }],
-        ['Keep Multiple', 'Save up to 10 dumps per session.', { DumpRetention: 'Multiple' }],
-        ['Keep All', 'Not recommended. No cap or cooldown. Repeated faults can fill the drive.', { DumpRetention: 'All' }],
-      ], 'Local Minidump must be enabled. Latest and Multiple suppress repeats at the same address for five seconds.'],
-    ],
-  },
+  'Asset Composition': {},
   'Panau Map Tools': {
     Map: [
       toggle('Fog of War', 'FogOfWar', 'Reveal remaining targets above 50% location completion. Full brightness at 85%. Includes Closer Zoom.',
@@ -161,8 +135,6 @@ const mods = {
       toggle('Live Radio', 'LiveRadio',
         'Join broadcasts in progress. Stations keep playing while you are away.',
         'Start a new song or announcement when changing stations.', null),
-      controls('Add Tune Radio to vehicle key maps and Radio Volume to Audio settings with Asset Composition 0.4.0.',
-        'Use Left Arrow to tune the radio and hold it to turn the radio off.', false),
     ],
   },
 };
@@ -205,14 +177,26 @@ function writePackage(dir, name, body, info, cover) {
 
 const file = (src, dest = src) => '<file source="' + src + '" destination="' + dest + '"/>';
 
-function typeDescriptor(first, dependencies) {
-  const type = first ? 'Recommended' : 'Optional';
-  if (!dependencies) return '<typeDescriptor><type name="' + type + '"/></typeDescriptor>';
-  const fallback = first ? 'Optional' : 'Recommended';
-  const checks = dependencies.map(name => '<fileDependency file="' + escapeXml(name) + '" state="Active"/>').join('');
-  return '<typeDescriptor><dependencyType><defaultType name="' + fallback + '"/><patterns><pattern>' +
-    '<dependencies operator="And">' + checks + '</dependencies><type name="' + type + '"/>' +
-    '</pattern></patterns></dependencyType></typeDescriptor>';
+function frameworkOptions(preview) {
+  const groups = [
+    ['Asset Mode', [
+      ['Normal', 'Merge assets and apply control bindings.', { DiagnosticsOnly: '0' }],
+      ['Diagnostics Only', 'Skip asset edits and profile changes. Native plugins remain active.', { DiagnosticsOnly: '1' }],
+    ]],
+  ];
+  if (!preview) groups.push(['Diagnostic Logging', [
+    ['Off', 'Do not write a framework log.', { Logging: '0' }],
+    ['Errors Only', 'Report failed edits, faults and unexpected exits.', { Logging: 'Errors' }],
+    ['Verbose', 'Include startup, asset edits, bindings and fault details.', { Logging: '1' }],
+  ], 'Choose what to record in JC2AssetComposition.log.']);
+  const dumps = retention => ({ FaultDump: '1', DumpRetention: retention, SampleWorkers: '1' });
+  groups.push(['Crash Dumps', [
+    ['Disabled', 'Leave dump collection to Windows.', { FaultDump: '0', DumpRetention: 'Latest', SampleWorkers: '0' }],
+    ['Keep Latest', 'Replace the previous dump each time.', dumps('Latest')],
+    ['Keep Multiple', 'Keep up to 10 dumps per session.', dumps('Multiple')],
+    ['Keep All', 'Uncapped. Repeated faults can fill the drive. Not recommended.', dumps('All')],
+  ], 'Dumps include worker samples when available and may contain private data. Saved locally per session.']);
+  return { Diagnostics: groups };
 }
 
 function build(project, stage, output, id, version) {
@@ -241,36 +225,35 @@ function build(project, stage, output, id, version) {
   if (contents.includes('INSTALL.md')) {
     fs.renameSync(path.join(output, 'INSTALL.md'), path.join(output, asi.replace(/\.asi$/, '-Install.md')));
   }
-  let rows = [{ conditions: '', changes: {}, installManifest: Boolean(manifest) }];
+  let rows = [{ conditions: '', changes: {} }];
   let nextFlag = 0;
   const flags = new Map();
-  function groupXml([name, options, intro, dependencies], when) {
+  function groupXml([name, options, intro], when) {
     const i = nextFlag++;
     const comparison = intro && options.map(([label, note]) => label + ' - ' + note).join('\n');
     const plugins = options.map(([label, note, , vanilla], j) => {
-      const suffix = (j || dependencies ? '' : ' (recommended)') + (vanilla ? ' (vanilla)' : '');
+      const suffix = (j ? '' : ' (recommended)') + (vanilla ? ' (vanilla)' : '');
       const description = intro ? intro + '\n\n' + comparison : note;
       return '<plugin name="' + escapeXml(label + suffix) + '"><description>' + escapeXml(description) + '</description>' +
         '<image path="' + cover + '"/>' +
         '<conditionFlags><flag name="choice' + i + '">option' + j + '</flag></conditionFlags>' +
-        typeDescriptor(j === 0, dependencies) + '</plugin>';
+        '<typeDescriptor><type name="' + (j ? 'Optional' : 'Recommended') + '"/></typeDescriptor>' + '</plugin>';
     });
     options.forEach(([, , changes], j) => {
       for (const [key, value] of Object.entries(changes))
         flags.set(key + '=' + value, '<flagDependency flag="choice' + i + '" value="option' + j + '"/>');
     });
     rows = rows.flatMap(row => when && row.changes[when[0]] !== when[1] ? [row] :
-      options.map(([, , changes, , installManifest], j) => ({
+      options.map(([, , changes], j) => ({
       conditions: row.conditions + '<flagDependency flag="choice' + i + '" value="option' + j + '"/>',
       changes: { ...row.changes, ...changes },
-      installManifest: installManifest ?? row.installManifest,
     })));
     return '<group name="' + escapeXml(name) + '" type="SelectExactlyOne"><plugins order="Explicit">' +
       plugins.join('\n') + '</plugins></group>';
   }
   const diagnostics = toggle('Diagnostic Logging', 'Logging',
     'Record diagnostic messages in the mod log.', 'Disable diagnostic logging.', null, logging);
-  const pages = preview ? mods[project] : { ...mods[project], Diagnostics: [diagnostics] };
+  const pages = project === 'Asset Composition' ? frameworkOptions(preview) : preview ? mods[project] : { ...mods[project], Diagnostics: [diagnostics] };
   const steps = Object.entries(pages).map(([page, spec]) => {
     const { when, groups } = Array.isArray(spec) ? { groups: spec } : spec;
     const dependency = when && flags.get(when.join('='));
@@ -279,14 +262,13 @@ function build(project, stage, output, id, version) {
     return '<installStep name="' + escapeXml(page) + '">' + visible + '<optionalFileGroups order="Explicit">' +
       groups.map(group => groupXml(group, when)).join('\n') + '</optionalFileGroups></installStep>';
   });
-  const patterns = rows.map(({ conditions, changes, installManifest }, i) => {
+  const patterns = rows.map(({ conditions, changes }, i) => {
     const settings = configure(template, changes);
     if (!i) assert.equal(settings, template, 'Recommended settings must match source defaults');
     const source = settings === template ? ini : 'fomod\\Options\\' + i + '.ini';
     if (source !== ini) fs.writeFileSync(path.join(output, 'fomod', 'Options', i + '.ini'), settings);
-    const controls = installManifest ? file(manifest) : '';
     return '<pattern><dependencies operator="And">' + conditions + '</dependencies><files>' +
-      file(source, ini) + controls + '</files></pattern>';
+      file(source, ini) + '</files></pattern>';
   });
   const required = assets ? contents.filter(f => f !== ini && fs.statSync(path.join(stage, f)).isFile())
     .map(f => f.replaceAll(path.sep, '\\')) : [asi];
@@ -295,8 +277,13 @@ function build(project, stage, output, id, version) {
       'power-on.wav', 'power-off.wav', 'station-change.wav', 'tune.wav']
       .map(name => 'PanauRadio\\Theme\\Default\\' + name));
   }
+  if (manifest) required.push(manifest);
   if (!steps.length) required.push(ini);
-  writePackage(output, title,
+  const needsFramework = manifest || ['Grapple Aim Assist', 'Parachute Momentum Fix', 'Panau Map Tools', 'Black Market Weapon Icons'].includes(project);
+  const requirements = needsFramework ? '<moduleDependencies operator="And">' +
+    ['JC2AssetComposition.asi', 'JC2AssetComposition\\compose.enabled'].map(name =>
+      '<fileDependency file="' + name + '" state="Active"/>').join('') + '</moduleDependencies>\n' : '';
+  writePackage(output, title, requirements +
     '<requiredInstallFiles>' + required.map(name => file(name)).join('') + '</requiredInstallFiles>\n' +
     (steps.length ? '<installSteps order="Explicit">' + steps.join('\n') + '</installSteps>\n' +
     '<conditionalFileInstalls><patterns>' + patterns.join('\n') + '</patterns></conditionalFileInstalls>' : ''),

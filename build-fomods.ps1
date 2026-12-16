@@ -52,7 +52,7 @@ try {
             }
         }
         $configure = @("-DCMAKE_CONFIGURATION_TYPES=$Configuration")
-        if ($repo -in @('Vehicle Camera Modes', 'Asset Composition', 'Panau Map Tools', 'Grapple Aim Assist', 'Independent Tether', 'Wingsuit', 'Parachute Momentum Fix')) {
+        if ($repo -in @('Vehicle Camera Modes', 'Asset Composition', 'Panau Map Tools', 'Grapple Aim Assist', 'Independent Tether', 'Wingsuit', 'Parachute Momentum Fix', 'Panau Radio')) {
             $configure += "-DJC2_PREVIEW=$($Preview -or $Configuration -eq 'Debug')"
         }
         if ($repo -eq 'Vehicle Camera Modes') {
