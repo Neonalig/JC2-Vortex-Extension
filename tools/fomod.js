@@ -100,6 +100,10 @@ const mods = {
     ],
   },
   'Mesh Crash Fix': {
+    Audio: [
+      toggle('Black Market Music', 'BlackMarketMusic',
+        'Stop lingering Black Market music after switching windows.', 'Keep the original music behavior.'),
+    ],
     Rendering: [
       toggle('Decal Vertices', 'DecalVertexReads',
         'Skip a decal triangle if its vertex data cannot be read. This prevents a crash while drawing surface marks.',
@@ -142,8 +146,10 @@ const mods = {
   },
   'UI Tweaks': {
     Navigation: [toggle('Menu Shortcuts', 'MenuShortcuts',
-      'Go back with Backspace or Mouse Back. Confirm with Numpad Enter or Mouse Forward.',
-      'Keep the original menu controls.')],
+      'Go back with Ctrl, Backspace or Mouse Back. Confirm with Numpad Enter or Mouse Forward.',
+      'Keep the original menu controls.'),
+      toggle('Scroll Wheel', 'ScrollWheel',
+        'Move through the main and pause menus with the wheel.', 'Keep the original menu scrolling.')],
   },
   'Vehicle Camera Modes': {},
   'Panau Radio': {

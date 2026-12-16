@@ -10,16 +10,20 @@ import sys
 
 def stage_variants(builder, game, stage, mod, stock):
     tool = runpy.run_path(str(builder))
+    if mod == "jc2.black-market-weapon-icons":
+        output = stage.parent / "pda.blz"
+        output.write_bytes(tool["build"](game, None))
+        stage_blz(stock, output, stage, mod)
+        return
     defaults = dict(sorted(tool["DEFAULTS"].items()))
-    is_map = mod == "jc2.panau-map-tools"
-    stem, section = ("JC2PanauMapTools", "Map") if is_map else ("JC2BlackMarketWeaponIcons", "Icons")
+    stem, section = ("JC2PanauMapTools", "Map")
     target = stage / "JC2AssetComposition" / "mods"
     payload = target / mod
     payload.mkdir(parents=True)
     choices = {}
     for bits in product("01", repeat=len(defaults)):
         settings = dict(zip(defaults, (bit == "1" for bit in bits), strict=True))
-        if is_map and settings["FogOfWar"] and not settings["CloserZoom"]:
+        if settings["FogOfWar"] and not settings["CloserZoom"]:
             continue
         key = "".join(bits)
         scratch = stage.parent / key
@@ -37,8 +41,7 @@ def stage_variants(builder, game, stage, mod, stock):
                 (payload / (digest + ".bin")).write_bytes(data)
         choices[key] = entries
     options = {"file": stem, "section": section, "flags": defaults}
-    if is_map:
-        options["requires"] = {"FogOfWar": "CloserZoom"}
+    options["requires"] = {"FogOfWar": "CloserZoom"}
     manifest = {"version": 1, "id": mod, "settings": options, "contributions": choices}
     (target / (mod + ".jc2mod.json")).write_text(json.dumps(manifest, separators=(",", ":")) + "\n", encoding="utf-8")
     settings = "".join(f"{key}={int(value)}\n" for key, value in defaults.items())

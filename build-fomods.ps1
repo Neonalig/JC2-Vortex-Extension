@@ -45,13 +45,6 @@ try {
         if ($pda.ContainsKey($repo)) {
             if (!$GamePath) { throw "Supply -GamePath for $repo." }
             $builder, $id, $name = $pda[$repo]
-            if ($repo -eq 'Black Market Weapon Icons') {
-                $run = "$build/$([guid]::NewGuid())"
-                python -B "$PSScriptRoot/tools/stage-pda.py" "$repo/$builder" $GamePath "$run/stage" $id
-                Copy-Item -LiteralPath "$repo/INSTALL.md" -Destination "$run/stage/JC2BlackMarketImprovements-Install.md"
-                Publish-Fomod $repo $run $name '0.2.0'
-                continue
-            }
         }
         $configure = @("-DCMAKE_CONFIGURATION_TYPES=$Configuration")
         if ($repo -in @('Vehicle Camera Modes', 'Asset Composition', 'Panau Map Tools', 'Grapple Aim Assist', 'Independent Tether', 'Wingsuit', 'Parachute Momentum Fix', 'Panau Radio')) {
