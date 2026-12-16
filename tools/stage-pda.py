@@ -21,11 +21,13 @@ def stage_variants(builder, game, stage, mod, stock):
     payload = target / mod
     payload.mkdir(parents=True)
     choices = {}
-    for bits in product("01", repeat=len(defaults)):
+    modes = tool["SHRINK_MODES"]
+    for bits, mode in product(product("01", repeat=len(defaults)), modes):
         settings = dict(zip(defaults, (bit == "1" for bit in bits), strict=True))
         if settings["FogOfWar"] and not settings["CloserZoom"]:
             continue
-        key = "".join(bits)
+        settings["ShrinkIcons"] = mode
+        key = "".join(bits) + str(modes.index(mode))
         scratch = stage.parent / key
         scratch.mkdir()
         output = scratch / "pda.blz"
@@ -41,10 +43,12 @@ def stage_variants(builder, game, stage, mod, stock):
                 (payload / (digest + ".bin")).write_bytes(data)
         choices[key] = entries
     options = {"file": stem, "section": section, "flags": defaults}
+    options["choices"] = {"ShrinkIcons": modes}
     options["requires"] = {"FogOfWar": "CloserZoom"}
     manifest = {"version": 1, "id": mod, "settings": options, "contributions": choices}
     (target / (mod + ".jc2mod.json")).write_text(json.dumps(manifest, separators=(",", ":")) + "\n", encoding="utf-8")
     settings = "".join(f"{key}={int(value)}\n" for key, value in defaults.items())
+    settings += f"; 0 None, 1 Player, 2 Everything\nShrinkIcons={modes[0]}\n"
     (stage / (stem + ".ini")).write_text(f"[{section}]\n" + settings + "Logging=0\n", encoding="ascii")
 
 

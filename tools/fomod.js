@@ -130,8 +130,11 @@ const mods = {
     Map: [
       toggle('Fog of War', 'FogOfWar', 'Reveal remaining targets above 50% location completion. Full brightness at 85%. Includes Closer Zoom.',
         'Reveal remaining targets at any discovered location when zoomed in. Choose the zoom limit on the next page.'),
-      toggle('Shrink Player Arrow', 'ShrinkPlayerArrow', 'Shrink the player arrow as you zoom in to see cyan collectibles and red destructibles.',
-        'Keep the original player arrow size.'),
+      ['Shrink Icons', [
+        ['Player', 'Shrink only the player arrow.', { ShrinkIcons: '1' }],
+        ['None', 'Keep all icons at their original size.', { ShrinkIcons: '0' }, true],
+        ['Everything', 'Shrink the player arrow, map icons, waypoints and dots.', { ShrinkIcons: '2' }],
+      ], 'Reduce icon size to 25% as you zoom past the dot threshold.'],
       toggle('Cursor Zoom', 'CursorZoom', 'Zoom towards the mouse pointer with the wheel.', 'Zoom around the map centre.'),
       toggle('Invert Wheel', 'InvertWheel', 'Reverse mouse wheel zoom.', 'Keep the original wheel direction.'),
       toggle('Frame Rate Fix', 'FrameRateFix', 'Keep panning and zooming consistent across frame rates.',
