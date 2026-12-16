@@ -247,6 +247,17 @@ function main(context) {
     api.events.on('startup', async () => {
       refresh();
       await managed.refreshCovers();
+      const { mods, downloads } = api.getState().persistent;
+      for (const mod of Object.values(mods?.[id] ?? {})) {
+        if (!mod.archiveId || mod.attributes?.pictureUrl || mod.attributes?.jc2Setup) continue;
+        const download = downloads?.files?.[mod.archiveId];
+        if (download?.state !== 'finished') continue;
+        const { pictureUrl } = await attributes({ download, meta: mod.attributes });
+        const current = api.getState().persistent.mods?.[id]?.[mod.id];
+        if (pictureUrl && current?.archiveId === mod.archiveId && !current.attributes?.pictureUrl &&
+            current.attributes?.source !== 'nexus')
+          api.store.dispatch(actions.setModAttribute(id, mod.id, 'pictureUrl', pictureUrl));
+      }
     });
     api.events.on('profile-did-change', refresh);
     for (const event of ['did-deploy', 'did-purge']) {

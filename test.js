@@ -808,6 +808,24 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   assert.equal(triggered, 3);
   await hooks['did-deploy'](profile.id);
   assert.equal(triggered, 4);
+  const large = { ...download, state: 'finished', localPath: 'Large installer.zip' };
+  await fs.writeFile(path.join(folder, 'ModuleConfig.xml'),
+    '<config><moduleImage path="fomod\\cover.jpg"/><conditionalFileInstalls>' +
+    '<pattern/>'.repeat(50000) + '</conditionalFileInstalls></config>');
+  require('node:child_process').execFileSync('tar', ['-a', '-cf', large.localPath, 'wrapper'], { cwd: dir });
+  assert.deepEqual(await extractImage({ download: large }), { pictureUrl });
+  state.persistent.downloads.files.large = large;
+  mods.local = { id: 'local', archiveId: 'large', attributes: { source: 'user-generated' } };
+  mods.custom = { id: 'custom', archiveId: 'large', attributes: { pictureUrl: 'custom' } };
+  mods.nexus = { id: 'nexus', archiveId: 'large', attributes: { source: 'nexus' } };
+  await events.startup();
+  assert.equal(mods.local.attributes.pictureUrl, pictureUrl);
+  assert.equal(mods.custom.attributes.pictureUrl, 'custom');
+  assert.equal(mods.nexus.attributes.pictureUrl, undefined);
+  delete mods.local;
+  delete mods.custom;
+  delete mods.nexus;
+  delete state.persistent.downloads.files.large;
   await action();
   assert.ok(!buttons.includes('Find Framework'));
   const manifests = path.join(dir, 'JC2AssetComposition', 'mods');

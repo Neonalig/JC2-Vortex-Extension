@@ -9,7 +9,7 @@ const { categoryId } = require('./categories');
 const cache = new Map();
 const limit = 128 * 1024;
 
-function parseXml(xml) {
+function parseXml(xml, partial) {
   const parser = sax.parser(true, { strictEntities: true });
   const stack = [];
   const fields = new Map();
@@ -30,8 +30,10 @@ function parseXml(xml) {
     stack.pop();
     text = '';
   };
-  parser.write(xml).close();
+  parser.write(xml);
+  if (!partial) parser.close();
   if (image) return { image };
+  if (partial) return;
   const name = fields.get('name');
   if (!name) return;
   const attributes = { name, customFileName: name, source: 'user-generated' };
@@ -42,12 +44,17 @@ function parseXml(xml) {
   return { attributes, groups };
 }
 
-async function readEntry(archive, entry, max) {
-  if (!entry || entry.uncompressedSize > max || entry.compressedSize > max || entry.isEncrypted()) return;
+async function readEntry(archive, entry, max, headerOnly = false) {
+  if (!entry || entry.isEncrypted()) return;
+  if (!headerOnly && (entry.uncompressedSize > max || entry.compressedSize > max)) return;
   const stream = await archive.openReadStreamPromise(entry);
   const chunks = [];
   let size = 0;
   for await (const chunk of stream) {
+    if (headerOnly && size + chunk.length >= max) {
+      chunks.push(chunk.subarray(0, max - size));
+      break;
+    }
     size += chunk.length;
     if (size > max) return;
     chunks.push(chunk);
@@ -55,15 +62,16 @@ async function readEntry(archive, entry, max) {
   return Buffer.concat(chunks);
 }
 
-async function readXml(archive, entry) {
-  const data = await readEntry(archive, entry, limit);
+async function readXml(archive, entry, headerOnly = false) {
+  const data = await readEntry(archive, entry, limit, headerOnly);
   if (!data) return;
   const encoding = data[0] === 0xff && data[1] === 0xfe ? 'utf16le' : 'utf8';
-  return parseXml(data.toString(encoding));
+  return parseXml(data.toString(encoding), data.length < entry.uncompressedSize);
 }
 
 async function coverUrl(archive, entries, prefix, folder) {
-  const config = await readXml(archive, entries.get(prefix + 'fomod/moduleconfig.xml'));
+  // The module image precedes the installer choices, which can span thousands of combinations.
+  const config = await readXml(archive, entries.get(prefix + 'fomod/moduleconfig.xml'), true);
   const image = config?.image?.replaceAll('\\', '/').toLowerCase();
   if (!image || !/\.(png|jpe?g|webp)$/.test(image)) return;
   const data = await readEntry(archive, entries.get(prefix + image), 8 * 1024 * 1024);
