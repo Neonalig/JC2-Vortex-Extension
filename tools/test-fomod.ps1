@@ -42,7 +42,7 @@ try {
                 foreach ($file in 'JC2PanauMapTools.asi','JC2PanauMapTools\settlements.csv','JC2PanauMapTools\License.txt') {
                     if ($file -notin $requiredFiles.destination) { throw "Missing $file" }
                 }
-            } elseif ($info.fomod.Name -eq 'Black Market Improvements' -and $info.fomod.Version -notlike '0.2.*') {
+            } elseif ($info.fomod.Name -eq 'Black Market Improvements' -and $info.fomod.Version -like '0.3.*') {
                 if ('JC2BlackMarketImprovements.asi' -notin $requiredFiles.destination) { throw 'Missing Black Market wheel plugin' }
             } elseif ($plugins.Count) { throw 'Unexpected ASI in the icons package' }
         }

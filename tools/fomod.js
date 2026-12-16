@@ -101,8 +101,9 @@ const mods = {
   },
   'Mesh Crash Fix': {
     Audio: [
-      toggle('Black Market Music', 'BlackMarketMusic',
-        'Stop lingering Black Market music after switching windows.', 'Keep the original music behavior.'),
+      toggle('Black Market Music Fix', 'BlackMarketMusic',
+        'Stop duplicate music after Alt-Tab and lingering music after closing the Black Market.',
+        'Leave music playback unchanged after Alt-Tab.'),
     ],
     Rendering: [
       toggle('Decal Vertices', 'DecalVertexReads',
@@ -140,16 +141,13 @@ const mods = {
       groups: [toggle('Closer Zoom', 'CloserZoom', 'Zoom closer to the ground.', 'Keep the original zoom limit.')],
     },
   },
-  'Black Market Weapon Icons': {
-    Navigation: [toggle('Scroll Wheel', 'ScrollWheel',
-      'Scroll through Black Market items with the mouse wheel.', 'Keep the original list controls.')],
-  },
+  'Black Market Weapon Icons': {},
   'UI Tweaks': {
     Navigation: [toggle('Menu Shortcuts', 'MenuShortcuts',
       'Go back with Ctrl, Backspace or Mouse Back. Confirm with Numpad Enter or Mouse Forward.',
       'Keep the original menu controls.'),
       toggle('Scroll Wheel', 'ScrollWheel',
-        'Move through the main and pause menus with the wheel.', 'Keep the original menu scrolling.')],
+        'Scroll through the main menu, pause menu and Black Market.', 'Keep the original menu scrolling.')],
   },
   'Vehicle Camera Modes': {},
   'Panau Radio': {

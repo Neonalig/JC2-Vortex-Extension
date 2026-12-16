@@ -47,6 +47,9 @@ try {
             $builder, $id, $name = $pda[$repo]
         }
         $configure = @("-DCMAKE_CONFIGURATION_TYPES=$Configuration")
+        if ($repo -eq 'Black Market Weapon Icons') {
+            $configure += "-DJC2_GAME_PATH:PATH=$GamePath"
+        }
         if ($repo -in @('Vehicle Camera Modes', 'Asset Composition', 'Panau Map Tools', 'Grapple Aim Assist', 'Independent Tether', 'Wingsuit', 'Parachute Momentum Fix', 'Panau Radio')) {
             $configure += "-DJC2_PREVIEW=$($Preview -or $Configuration -eq 'Debug')"
         }
