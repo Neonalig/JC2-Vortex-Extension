@@ -14,6 +14,14 @@ function toggle(name, key, on, off, vanilla = false, recommended = true) {
 
 const mods = {
   'Grapple Aim Assist': {
+    Grapple: [
+      ['Grapple Range', [1, 2, 3, 5, 10].map(n => [
+        n + 'x', n === 1 ? 'Keep the normal grapple range.' : 'Extend grapple range to ' + n + ' times normal.',
+        { RangeMultiplier: String(n) }, n === 1,
+      ]), 'Sets the maximum distance for a grapple.'],
+      toggle('Click on Miss', 'ClickOnMiss', 'Click without deploying the hook when there is no target.',
+        'Fire the hook even when there is no target.', false, false),
+    ],
     'Snap Margins': [
       ['General Margin', [
         ['Normal', 'Use the JC3 margin.', { GeneralMargin: 'Normal' }],

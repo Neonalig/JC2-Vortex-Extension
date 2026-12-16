@@ -20,7 +20,8 @@ function metadata(id, version) {
   const controls = ['JC2-Vehicle-Camera-Modes', 'JC2-Panau-Radio', 'JC2-Wingsuit', 'JC2IndependentTether'].includes(id);
   const worker = ['JC2GrappleAimAssist', 'JC2-Parachute-Improvements'].includes(id);
   const description = summary + requirements +
-    (controls ? ' Requires JC2 Asset Composition 0.7.6 or later.' :
+    (id === 'JC2-Panau-Radio' ? ' Requires JC2 Asset Composition 0.7.7 or later.' :
+      controls ? ' Requires JC2 Asset Composition 0.7.6 or later.' :
       worker ? ' Requires JC2 Asset Composition 0.7.5 or later.' : '');
   return { name, author, version, description, category };
 }
