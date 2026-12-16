@@ -11,7 +11,8 @@ const mods = {
   'JC2-Panau-Radio': ['Panau Radio', 'Audio', 'Tune into live radio stations in vehicles. Requires a station pack.'],
   'JC2-Panau-Radio-Example-Stations': ['Panau Radio Example Stations', 'Audio', 'Music, mixed and talk stations for Panau Radio.', ' Requires Panau Radio.'],
   'JC2-Panau-Map-Tools': ['Panau Map Tools', 'User Interface', 'Zoom in on remaining settlement targets on the PDA and beacon maps.', ' Requires JC2 Asset Composition 0.7.6 or later.'],
-  'JC2-Black-Market-Weapon-Icons': ['Black Market Weapon Icons', 'User Interface', 'Show weapon grip markers in the Black Market.', ' Requires JC2 Asset Composition 0.7.6 or later.'],
+  'JC2-UI-Tweaks': ['UI Tweaks', 'User Interface', 'Add mouse and keyboard shortcuts to menus.'],
+  'JC2-Black-Market-Improvements': ['Black Market Improvements', 'User Interface', 'Scroll through items and see weapon types beside the lock.', ' Requires JC2 Asset Composition 0.7.6 or later.'],
   'JC2-Asset-Composition': ['JC2 Asset Composition', 'Frameworks', 'Merge BLZ assets, controls, audio sliders and keyboard bindings from multiple mods at launch.'],
 };
 

@@ -1,7 +1,7 @@
 #Requires -Version 7.4
 param(
-    [ValidateSet('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist','Vehicle Camera Modes','Panau Radio','Asset Composition','Panau Map Tools','Black Market Weapon Icons')]
-    [string[]]$Project = @('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist','Vehicle Camera Modes','Panau Radio','Asset Composition'),
+    [ValidateSet('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist','Vehicle Camera Modes','Panau Radio','Asset Composition','Panau Map Tools','Black Market Weapon Icons','Black Market Improvements','UI Tweaks')]
+    [string[]]$Project = @('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist','Vehicle Camera Modes','Panau Radio','Asset Composition','UI Tweaks'),
     [ValidateSet('Release', 'Debug')]
     [string]$Configuration,
     [string]$GamePath,
@@ -31,7 +31,7 @@ function Publish-Fomod($repo, $run, $name, $packageVersion) {
 
 $pda = @{
     'Panau Map Tools' = @('Build-MapTools.py', 'jc2.panau-map-tools', 'JC2-Panau-Map-Tools')
-    'Black Market Weapon Icons' = @('Build-WeaponIcons.py', 'jc2.black-market-weapon-icons', 'JC2-Black-Market-Weapon-Icons')
+    'Black Market Weapon Icons' = @('Build-WeaponIcons.py', 'jc2.black-market-weapon-icons', 'JC2-Black-Market-Improvements')
 }
 if ($GamePath) {
     $GamePath = (Resolve-Path -LiteralPath $GamePath).Path
@@ -40,6 +40,7 @@ if ($GamePath) {
 Push-Location (Split-Path $PSScriptRoot)
 try {
     foreach ($repo in $Project) {
+        if ($repo -eq 'Black Market Improvements') { $repo = 'Black Market Weapon Icons' }
         $build = "$repo/build/vortex-$($Configuration.ToLowerInvariant())"
         if ($pda.ContainsKey($repo)) {
             if (!$GamePath) { throw "Supply -GamePath for $repo." }
@@ -47,7 +48,8 @@ try {
             if ($repo -eq 'Black Market Weapon Icons') {
                 $run = "$build/$([guid]::NewGuid())"
                 python -B "$PSScriptRoot/tools/stage-pda.py" "$repo/$builder" $GamePath "$run/stage" $id
-                Publish-Fomod $repo $run $name '0.1.5'
+                Copy-Item -LiteralPath "$repo/INSTALL.md" -Destination "$run/stage/JC2BlackMarketImprovements-Install.md"
+                Publish-Fomod $repo $run $name '0.2.0'
                 continue
             }
         }
@@ -88,6 +90,7 @@ try {
         $name = (Get-Item "$run/stage/*.asi").BaseName
         if ($repo -eq 'Parachute Momentum Fix') { $name = 'JC2-Parachute-Improvements' }
         if ($repo -eq 'Wingsuit') { $name = 'JC2-Wingsuit' }
+        if ($repo -eq 'UI Tweaks') { $name = 'JC2-UI-Tweaks' }
         if ($repo -eq 'Vehicle Camera Modes') { $name = 'JC2-Vehicle-Camera-Modes' }
         if ($repo -eq 'Panau Radio') { $name = 'JC2-Panau-Radio' }
         if ($repo -eq 'Asset Composition') { $name = 'JC2-Asset-Composition' }

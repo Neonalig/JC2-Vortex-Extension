@@ -5,20 +5,21 @@ from itertools import product
 import json
 from pathlib import Path
 import runpy
-import subprocess
 import sys
 
 
-def stage_map(builder, game, stage, mod, stock):
+def stage_variants(builder, game, stage, mod, stock):
     tool = runpy.run_path(str(builder))
     defaults = dict(sorted(tool["DEFAULTS"].items()))
+    is_map = mod == "jc2.panau-map-tools"
+    stem, section = ("JC2PanauMapTools", "Map") if is_map else ("JC2BlackMarketWeaponIcons", "Icons")
     target = stage / "JC2AssetComposition" / "mods"
     payload = target / mod
     payload.mkdir(parents=True)
     choices = {}
     for bits in product("01", repeat=len(defaults)):
         settings = dict(zip(defaults, (bit == "1" for bit in bits), strict=True))
-        if settings["FogOfWar"] and not settings["CloserZoom"]:
+        if is_map and settings["FogOfWar"] and not settings["CloserZoom"]:
             continue
         key = "".join(bits)
         scratch = stage.parent / key
@@ -35,13 +36,13 @@ def stage_map(builder, game, stage, mod, stock):
                 op["payload_sha256"] = digest
                 (payload / (digest + ".bin")).write_bytes(data)
         choices[key] = entries
-    manifest = {"version": 1, "id": mod, "settings": {
-        "file": "JC2PanauMapTools", "section": "Map", "flags": defaults,
-        "requires": {"FogOfWar": "CloserZoom"}
-    }, "contributions": choices}
+    options = {"file": stem, "section": section, "flags": defaults}
+    if is_map:
+        options["requires"] = {"FogOfWar": "CloserZoom"}
+    manifest = {"version": 1, "id": mod, "settings": options, "contributions": choices}
     (target / (mod + ".jc2mod.json")).write_text(json.dumps(manifest, separators=(",", ":")) + "\n", encoding="utf-8")
     settings = "".join(f"{key}={int(value)}\n" for key, value in defaults.items())
-    (stage / "JC2PanauMapTools.ini").write_text("[Map]\n" + settings + "Logging=0\n", encoding="ascii")
+    (stage / (stem + ".ini")).write_text(f"[{section}]\n" + settings + "Logging=0\n", encoding="ascii")
 
 
 if __name__ == "__main__":
@@ -53,10 +54,4 @@ if __name__ == "__main__":
     from stage_blz import stage_blz
 
     stock = read_pda(game)
-    if mod == "jc2.panau-map-tools":
-        stage_map(builder, game, stage, mod, stock)
-    else:
-        output = stage.parent / "pda.blz"
-        subprocess.run([sys.executable, "-B", builder, game, output], check=True)
-        stage_blz(stock, output, stage, mod)
-        (stage / "JC2BlackMarketWeaponIcons.ini").write_text("[Icons]\nLogging=0\n", encoding="ascii")
+    stage_variants(builder, game, stage, mod, stock)

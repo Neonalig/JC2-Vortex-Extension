@@ -24,11 +24,12 @@ try {
     }
     if ($Unified) {
         $plugins = @($zip.Entries | Where-Object FullName -Like '*.asi')
-        $pda = $info.fomod.Name -in @('Panau Map Tools', 'Black Market Weapon Icons')
+        $pda = $info.fomod.Name -in @('Panau Map Tools', 'Black Market Improvements', 'Black Market Weapon Icons')
         if (!$pda -and ($plugins.Count -ne 1 -or $plugins[0].Name -ne $plugins[0].FullName)) {
             throw 'Expected one ASI at the root'
         }
-        $manualIni = if ($pda) { 'JC2' + $info.fomod.Name.Replace(' ', '') + '.ini' }
+        $manualIni = if ($info.fomod.Name -eq 'Black Market Improvements') { 'JC2BlackMarketWeaponIcons.ini' }
+                     elseif ($pda) { 'JC2' + $info.fomod.Name.Replace(' ', '') + '.ini' }
                      else { [IO.Path]::ChangeExtension($plugins[0].Name, '.ini') }
         $requiredFiles = $xml.SelectNodes('/config/requiredInstallFiles/file')
         $requiredPlugin = @($requiredFiles | Where-Object {

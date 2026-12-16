@@ -136,7 +136,15 @@ const mods = {
       groups: [toggle('Closer Zoom', 'CloserZoom', 'Zoom closer to the ground.', 'Keep the original zoom limit.')],
     },
   },
-  'Black Market Weapon Icons': {},
+  'Black Market Weapon Icons': {
+    Navigation: [toggle('Scroll Wheel', 'ScrollWheel',
+      'Scroll through Black Market items with the mouse wheel.', 'Keep the original list controls.')],
+  },
+  'UI Tweaks': {
+    Navigation: [toggle('Menu Shortcuts', 'MenuShortcuts',
+      'Go back with Backspace or Mouse Back. Confirm with Numpad Enter or Mouse Forward.',
+      'Keep the original menu controls.')],
+  },
   'Vehicle Camera Modes': {},
   'Panau Radio': {
     Radio: [
