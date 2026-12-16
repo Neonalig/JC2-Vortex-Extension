@@ -24,7 +24,7 @@ function backupPath(root, outputHash) {
 
 async function readExe(file) {
   const stat = await fs.lstat(file);
-  if (!stat.isFile() || stat.size > 128 * 1024 * 1024) throw new Error('Unexpected executable file.');
+  if (!stat.isFile()) throw new Error('Unexpected executable file.');
   return fs.readFile(file);
 }
 

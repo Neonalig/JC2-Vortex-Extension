@@ -31,27 +31,42 @@ async function checkArchives(root, issues) {
     if (key.endsWith('arc')) continue;
     const file = path.join(dir, name);
     const size = (await fs.stat(path.join(dir, partner))).size;
-    if ((await fs.stat(file)).size > 16 * 1024 * 1024) {
-      issues.push('Table too large to scan: ' + name);
-      continue;
-    }
-    const table = await fs.readFile(file);
-    if (table.length < 4 || (table.length - 4) % 12 !== 0 || table.readUInt32LE(0) !== 0x800) {
-      issues.push('Invalid archive table: ' + name);
-      continue;
-    }
-    // A JC2 TAB stores one hash, offset and length per asset.
-    for (let i = 4; i < table.length; i += 12) {
-      if (table.readUInt32LE(i + 4) + table.readUInt32LE(i + 8) > size) {
-        issues.push('Archive entry exceeds file size: ' + partner);
-        break;
+    const table = await fs.open(file, 'r');
+    try {
+      const length = (await table.stat()).size;
+      const buffer = Buffer.allocUnsafe(12 * 8192);
+      if (length < 4 || (length - 4) % 12 || (await table.read(buffer, 0, 4)).bytesRead !== 4 ||
+          buffer.readUInt32LE(0) !== 0x800) {
+        issues.push('Invalid archive table: ' + name);
+        continue;
       }
-      const id = table.readUInt32LE(i);
-      if (!owners.has(id)) owners.set(id, partner);
-      else {
-        const pair = owners.get(id) + ' / ' + partner;
-        conflicts.set(pair, (conflicts.get(pair) || 0) + 1);
+      // Keep batches aligned to complete hash, offset and length records.
+      records: for (let left = length - 4; left > 0;) {
+        const bytes = Math.min(left, buffer.length);
+        for (let pos = 0; pos < bytes;) {
+          const { bytesRead } = await table.read(buffer, pos, bytes - pos);
+          if (!bytesRead) {
+            issues.push('Truncated archive table: ' + name);
+            break records;
+          }
+          pos += bytesRead;
+        }
+        left -= bytes;
+        for (let i = 0; i < bytes; i += 12) {
+          if (buffer.readUInt32LE(i + 4) + buffer.readUInt32LE(i + 8) > size) {
+            issues.push('Archive entry exceeds file size: ' + partner);
+            break records;
+          }
+          const id = buffer.readUInt32LE(i);
+          if (!owners.has(id)) owners.set(id, partner);
+          else if (owners.get(id) !== partner) {
+            const pair = owners.get(id) + ' / ' + partner;
+            conflicts.set(pair, (conflicts.get(pair) || 0) + 1);
+          }
+        }
       }
+    } finally {
+      await table.close();
     }
   }
   for (const [pair, count] of conflicts) issues.push('Shared archive entries (' + count + '): ' + pair);
@@ -80,12 +95,12 @@ async function iniSection(file, section) {
 async function selectContributions(root, mod) {
   if (mod.settings === undefined) return mod.contributions;
   const { file, section, flags, choices = {}, requires = {} } = mod.settings;
-  const token = name => typeof name === 'string' && /^\w{1,64}$/.test(name);
+  const token = name => typeof name === 'string' && /^\w+$/.test(name);
   const object = value => value && typeof value === 'object' && !Array.isArray(value);
   if (!token(file) || !file.startsWith('JC2') || !token(section) || !object(flags) ||
       !object(choices) || !object(requires) || !object(mod.contributions)) throw new Error('Invalid settings');
   const names = Object.keys(flags).sort();
-  if (!names.length || names.length > 8 || names.some(name => !token(name) || typeof flags[name] !== 'boolean'))
+  if (!names.length || names.some(name => !token(name) || typeof flags[name] !== 'boolean'))
     throw new Error('Invalid INI flags');
   const values = await iniSection(path.join(root, file + '.ini'), section);
   const enabled = new Set(names.filter(name => values.get(name.toLowerCase()) ?? flags[name]));
@@ -98,9 +113,9 @@ async function selectContributions(root, mod) {
   let key = names.map(name => enabled.has(name) ? '1' : '0').join('');
   for (const name of Object.keys(choices).sort()) {
     const options = choices[name];
-    if (!token(name) || !Array.isArray(options) || !options.length || options.length > 10 ||
+    if (!token(name) || !Array.isArray(options) || !options.length ||
         !options.every(Number.isInteger)) throw new Error('Invalid INI choices');
-    key += Math.max(0, options.indexOf(values.get(name.toLowerCase())));
+    key += String(Math.max(0, options.indexOf(values.get(name.toLowerCase())))).padStart(String(options.length - 1).length, '0');
   }
   if (!Object.hasOwn(mod.contributions, key)) throw new Error('Missing settings variant ' + key);
   return mod.contributions[key];
@@ -108,13 +123,12 @@ async function selectContributions(root, mod) {
 
 async function manifestAssets(root, folder, mod) {
   const items = await selectContributions(root, mod);
-  if (!Array.isArray(items) || !items.length || items.length > 32) throw new Error('Invalid contributions');
-  let remaining = 64 * 1024 * 1024;
+  if (!Array.isArray(items) || !items.length) throw new Error('Invalid contributions');
   const assets = [];
   for (const { asset, schema, operations } of items) {
-    if (typeof asset !== 'string' || !asset || asset.length > 128 || !/^[a-z0-9_.\/-]+$/.test(asset) ||
+    if (typeof asset !== 'string' || !asset || !/^[a-z0-9_.\/-]+$/.test(asset) ||
         /(^\/|\/$|\/\/|\.\.)/.test(asset) || typeof schema !== 'string' || !schema ||
-        !Array.isArray(operations) || !operations.length || operations.length > 32)
+        !Array.isArray(operations) || !operations.length)
       throw new Error('Invalid contribution');
     const name = path.win32.basename(asset);
     assets.push(name);
@@ -123,18 +137,16 @@ async function manifestAssets(root, folder, mod) {
       continue;
     }
     if (!name.endsWith('.blz') || name.startsWith('.')) throw new Error('Invalid BLZ name');
-    if (/^\.|\.$|\.\./.test(mod.id)) throw new Error('Invalid payload folder');
     const directory = path.join(folder, mod.id);
     if (!(await fs.lstat(directory)).isDirectory()) throw new Error('Invalid payload folder');
     const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
     for (const edit of operations) {
       const { op, member, expect_sha256: expected, payload_sha256: payload = expected } = edit;
       if (!['replace-member', 'replace-block'].includes(op) || typeof member !== 'string' ||
-          !/^[ -~]{1,1024}$/.test(member) || !digest(expected) || !digest(payload))
+          !/^[ -~]+$/.test(member) || !digest(expected) || !digest(payload))
         throw new Error('Invalid BLZ operation');
       const stat = await fs.lstat(path.join(directory, payload + '.bin'));
-      if (!stat.isFile() || !stat.size || stat.size > remaining) throw new Error('Invalid BLZ payload for ' + member);
-      remaining -= stat.size;
+      if (!stat.isFile() || !stat.size) throw new Error('Invalid BLZ payload for ' + member);
     }
   }
   return assets;
@@ -174,9 +186,8 @@ async function scan(root) {
   for (const entry of manifests) {
     try {
       const file = path.join(folder, entry.name);
-      if ((await fs.stat(file)).size > 64 * 1024) throw new Error('Manifest exceeds 64 KiB');
       const mod = JSON.parse((await fs.readFile(file, 'utf8')).replace(/^\uFEFF/, ''));
-      if (mod.version !== 1 || typeof mod.id !== 'string' || !/^[a-z0-9.-]{1,80}$/.test(mod.id) || !mod.id.includes('.'))
+      if (mod.version !== 1 || typeof mod.id !== 'string' || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(mod.id))
         throw new Error('Expected a v1 manifest with a dotted ID');
       const selected = await manifestAssets(root, folder, mod);
       if (ids.has(mod.id)) issues.push('Duplicate ID ' + mod.id + ': ' + ids.get(mod.id) + ', ' + entry.name);

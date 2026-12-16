@@ -1,15 +1,17 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { createHash } = require('node:crypto');
+const { createWriteStream } = require('node:fs');
+const { pipeline } = require('node:stream/promises');
+const { createHash, randomUUID } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const yauzl = require('yauzl');
 const sax = require('sax');
 const { categoryId } = require('./categories');
 
 const cache = new Map();
-const limit = 128 * 1024;
 
-function parseXml(xml, partial) {
+async function readXml(archive, entry, headerOnly = false) {
+  if (!entry || entry.isEncrypted()) return;
   const parser = sax.parser(true, { strictEntities: true });
   const stack = [];
   const fields = new Map();
@@ -22,7 +24,7 @@ function parseXml(xml, partial) {
     if (stack.join('/') === 'config/moduleimage') image = tag.attributes.path;
     text = '';
   };
-  parser.ontext = parser.oncdata = value => { text += value; };
+  parser.ontext = parser.oncdata = value => { if (!headerOnly && stack.length <= 3) text += value; };
   parser.onclosetag = () => {
     const value = text.trim();
     if (stack.join('/') === 'fomod/groups/element' && value) groups.push(value);
@@ -30,10 +32,15 @@ function parseXml(xml, partial) {
     stack.pop();
     text = '';
   };
-  parser.write(xml);
-  if (!partial) parser.close();
-  if (image) return { image };
-  if (partial) return;
+  const stream = await archive.openReadStreamPromise(entry);
+  let decoder;
+  for await (const chunk of stream) {
+    decoder ??= new TextDecoder(chunk[0] === 0xff ? 'utf-16le' : chunk[0] === 0xfe ? 'utf-16be' : 'utf-8');
+    parser.write(decoder.decode(chunk, { stream: true }));
+    if (headerOnly && image) return { image };
+  }
+  parser.write(decoder?.decode() ?? '').close();
+  if (headerOnly) return;
   const name = fields.get('name');
   if (!name) return;
   const attributes = { name, customFileName: name, source: 'user-generated' };
@@ -44,39 +51,32 @@ function parseXml(xml, partial) {
   return { attributes, groups };
 }
 
-async function readEntry(archive, entry, max, headerOnly = false) {
-  if (!entry || entry.isEncrypted()) return;
-  if (!headerOnly && (entry.uncompressedSize > max || entry.compressedSize > max)) return;
-  const stream = await archive.openReadStreamPromise(entry);
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of stream) {
-    if (headerOnly && size + chunk.length >= max) {
-      chunks.push(chunk.subarray(0, max - size));
-      break;
-    }
-    size += chunk.length;
-    if (size > max) return;
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks);
-}
-
-async function readXml(archive, entry, headerOnly = false) {
-  const data = await readEntry(archive, entry, limit, headerOnly);
-  if (!data) return;
-  const encoding = data[0] === 0xff && data[1] === 0xfe ? 'utf16le' : 'utf8';
-  return parseXml(data.toString(encoding), data.length < entry.uncompressedSize);
-}
-
 async function coverUrl(archive, entries, prefix, folder) {
   // The module image precedes the installer choices, which can span thousands of combinations.
   const config = await readXml(archive, entries.get(prefix + 'fomod/moduleconfig.xml'), true);
   const image = config?.image?.replaceAll('\\', '/').toLowerCase();
   if (!image || !/\.(png|jpe?g|webp)$/.test(image)) return;
-  const data = await readEntry(archive, entries.get(prefix + image), 8 * 1024 * 1024);
-  if (!data) return;
-  return cacheCover(folder, data, path.extname(image));
+  const entry = entries.get(prefix + image);
+  if (!entry || entry.isEncrypted()) return;
+  await fs.mkdir(folder, { recursive: true });
+  const temp = path.join(folder, randomUUID() + '.tmp');
+  try {
+    const hash = createHash('sha256');
+    const stream = await archive.openReadStreamPromise(entry);
+    await pipeline(stream, async function* (chunks) {
+      for await (const chunk of chunks) {
+        hash.update(chunk);
+        yield chunk;
+      }
+    }, createWriteStream(temp, { flags: 'wx' }));
+    const target = path.join(folder, hash.digest('hex') + path.extname(image));
+    await fs.rename(temp, target).catch(error => {
+      if (error.code !== 'EEXIST') throw error;
+    });
+    return pathToFileURL(target).href;
+  } finally {
+    await fs.rm(temp, { force: true });
+  }
 }
 
 async function cacheCover(folder, data, extension) {
@@ -96,7 +96,7 @@ async function readInfo(file, folder) {
     let prefix;
     for await (const entry of archive.eachEntry()) {
       const name = entry.fileName.toLowerCase();
-      const match = /^((?:[^/]+\/)?)fomod\/(?:info|moduleconfig)\.xml$/.exec(name);
+      const match = /^((?:[^/]+\/)*)fomod\/(?:info|moduleconfig)\.xml$/.exec(name);
       if (match) {
         if (prefix !== undefined && prefix !== match[1]) return;
         prefix = match[1];

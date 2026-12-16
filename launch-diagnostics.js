@@ -37,20 +37,19 @@ async function freshFiles(folder, match, start, end) {
     await modifiedBetween(file, start, end) ? file : undefined))).filter(Boolean);
 }
 
-async function tail(file) {
+async function readEvidence(file, pattern) {
   if (!file) return '';
-  let handle;
   try {
-    handle = await fs.open(file, 'r');
-    const { size } = await handle.stat();
-    const chunk = Buffer.alloc(Math.min(size, 128 * 1024));
-    const { bytesRead } = await handle.read(chunk, 0, chunk.length, size - chunk.length);
-    return chunk.toString('utf8', 0, bytesRead);
+    const stream = require('node:fs').createReadStream(file, { encoding: 'utf8' });
+    const reader = require('node:readline').createInterface({ input: stream, crlfDelay: Infinity });
+    const lines = [];
+    for await (const line of reader) {
+      if (pattern.test(line)) lines.push(line);
+    }
+    return lines.join('\n');
   } catch (error) {
     if (['ENOENT', 'EACCES', 'EPERM'].includes(error.code)) return '';
     throw error;
-  } finally {
-    await handle?.close();
   }
 }
 
@@ -82,7 +81,7 @@ async function inspectLaunch({ root, vortexLog, start, stop, localAppData, progr
   const end = stop + reportDelay;
   const dumpFolder = localAppData && path.join(localAppData, 'CrashDumps');
   const [log, logs, localDumps, gameDumps, localReports, sharedReports] = await Promise.all([
-    tail(vortexLog),
+    readEvidence(vortexLog, /child process exited with code:/i),
     Promise.all([root, path.join(root, 'scripts'), path.join(root, 'plugins')].map(folder =>
       freshFiles(folder, /^(?:JC2.*|dinput8|asiloader)\.log$/i, start, end))),
     freshFiles(dumpFolder, /^JustCause2(?:\.exe)?[._-].*\.dmp$/i, start, end),
@@ -98,7 +97,7 @@ async function inspectLaunch({ root, vortexLog, start, stop, localAppData, progr
   const reports = [...localReports, ...sharedReports];
   const files = logs.flat();
   const traces = await Promise.all(files.map(async file => {
-    const text = await tail(file);
+    const text = await readEvidence(file, /^(?:\[\d+\] |Exit monitoring|Confirmed menu|Loaded ASI mods:|Event site in ASI:|ASI return address:|(?:Event|Other) thread |No tracked handler)/i);
     const exits = [...text.matchAll(/^\[(\d+)\] (?:(?:Native|Zero-code|Clean) exit|Unhandled exception) 0x([0-9a-f]{8}) (?:from|at) .+/gmi)];
     const exit = exits.reverse().find(match => failedExit(match[2])) ?? exits[0];
     const fault = [...text.slice(0, exit?.index).matchAll(/^\[(\d+)\] First-chance exception .+/gmi)].pop();
@@ -130,7 +129,7 @@ async function inspectLaunch({ root, vortexLog, start, stop, localAppData, progr
   const code = trace?.code ?? childExit(log, Math.max(start, stop - shortLaunch), end)
     ?? (zero || snapshots.length ? '00000000' : undefined);
   const session = path.join(root, 'JC2AssetComposition.session');
-  const marker = await modifiedBetween(session, start, end) ? (await tail(session)).trim() : '';
+  const marker = await modifiedBetween(session, start, end) ? (await readEvidence(session, /./)).trim() : '';
   const menu = marker ? marker === 'Confirmed menu exit.' : traces.some(t => t.menu);
   const monitored = marker ? marker === 'Exit monitoring enabled.' : traces.some(t => t.monitored);
   const confirmed = Boolean(dumps.length || reports.length || trace || failedExit(code));

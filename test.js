@@ -193,7 +193,7 @@ test('only monitored exits without menu confirmation warn after long sessions wi
   await fs.writeFile(vortexLog, new Date(stop).toISOString() + ' [INFO] child process exited with code: 0');
   await fs.writeFile(log, '[1] JC2 Asset Composition');
   assert.equal(await inspectLaunch(launch), undefined);
-  await fs.appendFile(log, '\n[2] Exit monitoring enabled.');
+  await fs.appendFile(log, '\n[2] Exit monitoring enabled.\n' + 'diagnostic detail\n'.repeat(10000));
   const missing = await inspectLaunch(launch);
   assert.equal(missing.unexpected, true);
   assert.equal(missing.confirmed, false);
@@ -515,8 +515,14 @@ test('scan selects the installed BLZ variant by sorted flags, dependencies and n
   assert.match((await scan(root)).report, /Overrides composition: dropzone\\pda\.blz/);
   await fs.writeFile(binary, '');
   assert.match((await scan(root)).report, /Invalid BLZ payload/);
-  await fs.writeFile(file, ' '.repeat(65537));
-  assert.match((await scan(root)).report, /Manifest exceeds/);
+  await fs.writeFile(binary, 'payload');
+  Object.assign(mod.settings.flags, { A: false, B: false, C: true, D: true, E: true });
+  mod.settings.requires = { B: 'A', C: 'B' };
+  mod.settings.choices = { First: Array.from({ length: 12 }, (_, i) => i),
+    ZoomSensitivity: [...Array.from({ length: 10 }, (_, i) => i), 400] };
+  mod.contributions = { '1110111110010': [edit] };
+  await fs.writeFile(file, ' '.repeat(65537) + JSON.stringify(mod));
+  assert.match((await scan(root)).report, /Overrides composition: dropzone\\pda\.blz/);
 });
 
 test('reports manual collisions, missing dependencies, duplicate IDs and shadowed edits', async t => {
@@ -552,7 +558,13 @@ test('archive checks detect shared entries, incomplete pairs and bad offsets', a
     await fs.writeFile(path.join(folder, name + '.tab'), table);
     if (name !== 'x_d') await fs.writeFile(path.join(folder, name + '.arc'), name === 'x_c' ? '' : 'a');
   }
+  const large = Buffer.alloc(4 + 12 * 1400000);
+  large.writeUInt32LE(0x800);
+  large.writeUInt32LE(2, large.length - 4);
+  await fs.writeFile(path.join(folder, 'x_large.tab'), large);
+  await fs.writeFile(path.join(folder, 'x_large.arc'), 'a');
   const { report } = await scan(dir);
+  assert.match(report, /exceeds file size: x_large/);
   assert.match(report, /Shared archive entries \(1\)/);
   assert.match(report, /exceeds file size: x_c/);
   assert.match(report, /Missing archive partner for x_d/);
@@ -769,7 +781,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   await fs.copyFile('gameart.jpg', path.join(folder, 'Cover.jpg'));
   await fs.writeFile(path.join(folder, 'ModuleConfig.xml'),
     '<config><moduleImage path="fomod\\cover.jpg"/></config>');
-  await fs.writeFile(path.join(folder, 'Info.xml'), '<fomod><Name>Music &amp; Talk</Name>' +
+  await fs.writeFile(path.join(folder, 'Info.xml'), '<fomod>' + ' '.repeat(200000) + '<Name>Music &amp; Talk</Name>' +
     '<Author>Test</Author><Version>3.5-preview</Version><Description><![CDATA[Music & more]]></Description>' +
     '<Groups><element>Unknown</element><element>Audio</element></Groups></fomod>');
   require('node:child_process').execFileSync('tar', ['-a', '-cf', download.localPath, 'wrapper'], { cwd: dir });
@@ -810,7 +822,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   assert.equal(triggered, 4);
   const large = { ...download, state: 'finished', localPath: 'Large installer.zip' };
   await fs.writeFile(path.join(folder, 'ModuleConfig.xml'),
-    '<config><moduleImage path="fomod\\cover.jpg"/><conditionalFileInstalls>' +
+    '<config>' + ' '.repeat(200000) + '<moduleImage path="fomod\\cover.jpg"/><conditionalFileInstalls>' +
     '<pattern/>'.repeat(50000) + '</conditionalFileInstalls></config>');
   require('node:child_process').execFileSync('tar', ['-a', '-cf', large.localPath, 'wrapper'], { cwd: dir });
   assert.deepEqual(await extractImage({ download: large }), { pictureUrl });
@@ -826,6 +838,12 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   delete mods.custom;
   delete mods.nexus;
   delete state.persistent.downloads.files.large;
+  const cover = Buffer.alloc(9 * 1024 * 1024, 42);
+  await fs.writeFile(path.join(folder, 'Cover.jpg'), cover);
+  const big = { ...large, localPath: 'Large cover.zip' };
+  require('node:child_process').execFileSync('tar', ['-a', '-cf', big.localPath, 'wrapper'], { cwd: dir });
+  const image = await extractImage({ download: big });
+  assert.ok(cover.equals(await fs.readFile(new URL(image.pictureUrl))));
   await action();
   assert.ok(!buttons.includes('Find Framework'));
   const manifests = path.join(dir, 'JC2AssetComposition', 'mods');
