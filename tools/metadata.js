@@ -10,10 +10,9 @@ const mods = {
   'JC2-Vehicle-Camera-Modes': ['Vehicle Camera Modes', 'Vehicles', 'Cycle stock, raised chase and first-person vehicle views.'],
   'JC2-Panau-Radio': ['Panau Radio', 'Audio', 'Tune into live radio stations in vehicles. Requires a station pack.'],
   'JC2-Panau-Radio-Example-Stations': ['Panau Radio Example Stations', 'Audio', 'Music, mixed and talk stations for Panau Radio.', ' Requires Panau Radio.'],
-  'JC2-Panau-Map-Tools': ['Panau Map Tools', 'User Interface', 'Add edge panning and drag controls to the PDA and beacon maps.', ''],
-  'JC2-Black-Market-Weapon-Icons': ['Black Market Weapon Icons', 'User Interface', 'Show weapon grip markers in the Black Market.', ''],
-  'JC2-Panau-Map-Tools-and-Weapon-Icons': ['Panau Map Tools and Weapon Icons', 'User Interface', 'Use both PDA mods in one bundle.', ''],
-  'JC2-Asset-Composition': ['JC2 Asset Composition', 'Frameworks', 'Merge controls, audio sliders and keyboard bindings from multiple mods at launch.'],
+  'JC2-Panau-Map-Tools': ['Panau Map Tools', 'User Interface', 'Add edge panning and drag controls to the PDA and beacon maps.', ' Requires JC2 Asset Composition 0.5.0 or later.'],
+  'JC2-Black-Market-Weapon-Icons': ['Black Market Weapon Icons', 'User Interface', 'Show weapon grip markers in the Black Market.', ' Requires JC2 Asset Composition 0.5.0 or later.'],
+  'JC2-Asset-Composition': ['JC2 Asset Composition', 'Frameworks', 'Merge BLZ assets, controls, audio sliders and keyboard bindings from multiple mods at launch.'],
 };
 
 function metadata(id, version) {

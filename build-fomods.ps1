@@ -1,9 +1,10 @@
 #Requires -Version 7.4
 param(
-    [ValidateSet('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist','Vehicle Camera Modes','Panau Radio','Asset Composition')]
+    [ValidateSet('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist','Vehicle Camera Modes','Panau Radio','Asset Composition','Panau Map Tools','Black Market Weapon Icons')]
     [string[]]$Project = @('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist','Vehicle Camera Modes','Panau Radio','Asset Composition'),
     [ValidateSet('Release', 'Debug')]
     [string]$Configuration,
+    [string]$GamePath,
     [string]$Schema
 )
 
@@ -15,12 +16,46 @@ if (-not $Configuration) {
 }
 
 $schemaPath = if ($Schema) { (Resolve-Path -LiteralPath $Schema).Path }
+function Publish-Fomod($repo, $run, $name, $packageVersion, [switch]$Assets) {
+    New-Item -ItemType Directory -Force "$repo/releases" | Out-Null
+    $zip = "$run/$name-$packageVersion.zip"
+    $package = "$run/package"
+    if ($Assets) {
+        node "$PSScriptRoot/tools/fomod.js" --assets $repo "$run/stage" $package $name $packageVersion
+    } else {
+        node "$PSScriptRoot/tools/fomod.js" $repo "$run/stage" "$run/package" $name $packageVersion
+    }
+    Compress-Archive "$package/*" -DestinationPath $zip
+    & "$PSScriptRoot/tools/test-fomod.ps1" -Archive $zip -Schema $schemaPath -Unified:(!$Assets)
+    Move-Item -LiteralPath $zip -Destination "$repo/releases" -Force
+    Write-Output "$repo/releases/$(Split-Path -Leaf $zip)"
+}
+
+$pda = @{
+    'Panau Map Tools' = @('Build-MapTools.py', 'jc2.panau-map-tools', 'JC2-Panau-Map-Tools')
+    'Black Market Weapon Icons' = @('Build-WeaponIcons.py', 'jc2.black-market-weapon-icons', 'JC2-Black-Market-Weapon-Icons')
+}
+if ($GamePath) {
+    $GamePath = (Resolve-Path -LiteralPath $GamePath).Path
+    if (!$PSBoundParameters.ContainsKey('Project')) { $Project += $pda.Keys }
+}
 Push-Location (Split-Path $PSScriptRoot)
 try {
     foreach ($repo in $Project) {
         $build = "$repo/build/vortex-$($Configuration.ToLowerInvariant())"
+        if ($pda.ContainsKey($repo)) {
+            if (!$GamePath) { throw "Supply -GamePath for $repo." }
+            $builder, $id, $name = $pda[$repo]
+            $run = "$build/$([guid]::NewGuid())"
+            python -B "$PSScriptRoot/tools/stage-pda.py" "$repo/$builder" $GamePath "$run/stage" $id
+            Publish-Fomod $repo $run $name '0.1.2-preview' -Assets
+            continue
+        }
         $configure = @("-DCMAKE_CONFIGURATION_TYPES=$Configuration")
-        if ($repo -notin @('Falling Control', 'Vehicle Camera Modes')) { $configure += '-DBUILD_TESTING=ON' }
+        if ($repo -eq 'Vehicle Camera Modes') {
+            $configure += '-DCMAKE_MODULE_LINKER_FLAGS_DEBUG=/DEBUG /PDBALTPATH:JC2VehicleCameraModes.pdb'
+        }
+        if ($repo -ne 'Falling Control') { $configure += '-DBUILD_TESTING=ON' }
         if ($repo -eq 'Asset Composition') {
             if (!$env:VCPKG_ROOT) { throw 'Set VCPKG_ROOT to build Asset Composition.' }
             $zlib = "$env:VCPKG_ROOT/packages/zlib_x86-windows-static-md"
@@ -49,18 +84,7 @@ try {
         if ($repo -eq 'Vehicle Camera Modes') { $name = 'JC2-Vehicle-Camera-Modes' }
         if ($repo -eq 'Panau Radio') { $name = 'JC2-Panau-Radio' }
         if ($repo -eq 'Asset Composition') { $name = 'JC2-Asset-Composition' }
-        New-Item -ItemType Directory -Force "$repo/releases" | Out-Null
-        $zip = "$run/$name-$packageVersion.zip"
-        $package = "$run/package"
-        if ($repo -eq 'Asset Composition') {
-            node "$PSScriptRoot/tools/fomod.js" --assets $repo "$run/stage" $package $name $packageVersion
-        } else {
-            node "$PSScriptRoot/tools/fomod.js" $repo "$run/stage" "$run/package" $name $packageVersion
-        }
-        Compress-Archive "$package/*" -DestinationPath $zip
-        & "$PSScriptRoot/tools/test-fomod.ps1" -Archive $zip -Schema $schemaPath -Unified:($repo -ne 'Asset Composition')
-        Move-Item -LiteralPath $zip -Destination "$repo/releases" -Force
-        Write-Output "$repo/releases/$(Split-Path -Leaf $zip)"
+        Publish-Fomod $repo $run $name $packageVersion -Assets:($repo -eq 'Asset Composition')
     }
 } finally {
     Pop-Location

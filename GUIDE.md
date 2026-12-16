@@ -69,7 +69,9 @@ Each ZIP supports Vortex and manual installation. For a manual install, extract 
 
 Run `build-fomods.ps1` with PowerShell 7.4, Node 22, CMake and MSVC Win32 to package sibling ASI projects. Use `-Project Wingsuit` to build just one. Choose one configuration per run. `-Configuration Release` offers Diagnostic Logging and defaults it off. `-Configuration Debug` sets logging in the preview INI. Most previews enable logging. Panau Radio defaults it off. Each ZIP appears in the corresponding `releases` folder. Reinstall in Vortex to change installer options.
 
-Set `VCPKG_ROOT` for Asset Composition. Version 0.4.1 includes the enable marker and a required-files FOMOD. Deploy the framework before installing dependent mods. When reinstalling an older framework archive, supply its missing marker manually or upgrade.
+Supply `-GamePath` with the Steam game directory to include Panau Map Tools and Black Market Weapon Icons. Both use Python 3.10+ and ship separate preview manifests. Select either with `-Project`. Remove old loose PDA bundles before testing.
+
+Set `VCPKG_ROOT` for Asset Composition. Version 0.5.0 includes the enable marker and a required-files FOMOD. Deploy the framework before installing dependent mods. When reinstalling an older framework archive, supply its missing marker manually or upgrade.
 
 Recommended choices match the standalone settings. Vanilla marks the original game behaviour for that option. Parachute Improvements defaults to Glide Carry, Stock Pull and native Reel In. Wingsuit defaults to standard flight with the booster off.
 
