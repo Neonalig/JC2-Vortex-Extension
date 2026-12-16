@@ -56,6 +56,79 @@ test('launch diagnostics distinguish a quick close from an uneventful session', 
   assert.equal(await inspectLaunch({ root, start, stop: start + 60_000 }), undefined);
 });
 
+test('launch diagnostics report a delayed failure and all four plugin logs', async t => {
+  const root = await fixture(t);
+  const start = Date.now() - 31_000;
+  const stop = Date.now();
+  const vortexLog = path.join(root, 'vortex.log');
+  await fs.writeFile(vortexLog, `${new Date(stop + 100).toISOString()} [WARN] child process exited with code: ffffffff {}`);
+  const logs = ['PanauMapTools', 'BlackMarketWeaponIcons', 'AssetComposition', 'VehicleCameraModes']
+    .map(name => path.join(root, 'JC2' + name + '.log'));
+  await Promise.all(logs.map(file => fs.writeFile(file, 'Loaded')));
+  const failure = await inspectLaunch({ root, vortexLog, start, stop });
+  assert.equal(failure.code, 'ffffffff');
+  assert.deepEqual(failure.logs.sort(), logs.sort());
+  assert.deepEqual(failure.dumps, []);
+  const dump = path.join(root, 'CrashDumps', 'JustCause2.exe.123.dmp');
+  await fs.mkdir(path.dirname(dump));
+  await fs.writeFile(dump, 'dump');
+  await fs.appendFile(logs[0], '\n[10] Native exit 0x8000DEAD from JustCause2.exe\n' +
+    '[10] Recent first-chance exception 0xC0000005 at JustCause2.exe+0x006289AB.');
+  const crash = await inspectLaunch({ root, vortexLog, start, stop });
+  assert.equal(crash.code, '8000dead');
+  assert.match(crash.exception, /C0000005/);
+  assert.deepEqual(crash.dumps, [dump]);
+});
+
+test('cold Steam handoff waits for the game, reports a timeout and hands tracking back to Vortex', async t => {
+  const root = await fixture(t);
+  const notices = [];
+  const processes = new Set();
+  let change, pending, dialog;
+  let now = Date.now();
+  const game = { 'justcause2.exe': { started: now } };
+  const api = {
+    events: { on() {} },
+    getState: () => ({ session: { base: { toolsRunning: game } } }),
+    onStateChange: (_, callback) => change = callback,
+    sendNotification: notice => notices.push(notice),
+    dismissNotification() {},
+    showDialog: (_, title, content) => { dialog = content.text; return { action: 'Close' }; },
+  };
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(global, 'setTimeout', (fn, delay) => pending = { fn, delay });
+  t.mock.method(global, 'clearTimeout', timer => { if (pending === timer) pending = undefined; });
+  const prepare = watchLaunches(api, () => root, () => root, null,
+    (_, message) => assert.fail(message), name => processes.has(name));
+  assert.equal(await prepare(root, 'gog'), undefined);
+  processes.add('steam.exe');
+  assert.equal(await prepare(root, 'steam'), undefined);
+  processes.clear();
+  assert.deepEqual(await prepare(root, 'steam'), {
+    launcher: 'steam', addInfo: { appId: '8190', launchType: 'gamestore', parameters: [] },
+  });
+  change({}, game);
+  change(game, {});
+  now += 15_000;
+  pending.fn();
+  assert.equal(notices.length, 0);
+  now += 45_000;
+  pending.fn();
+  await pending.fn();
+  assert.match(notices[0].message, /60 seconds/);
+  await notices[0].actions[0].action();
+  assert.match(dialog, /No new JC2 dump/);
+  assert.match(dialog, /Steam sign-in/);
+  await prepare(root, 'steam');
+  processes.add('justcause2.exe');
+  pending.fn();
+  assert.equal(pending, undefined);
+  game['justcause2.exe'].started = now;
+  change(game, {});
+  await pending.fn();
+  assert.match(notices[1].message, /closed shortly/);
+});
+
 test('launch diagnostics report a native exit after a long session', async t => {
   const root = await fixture(t);
   const log = path.join(root, 'JC2GrappleAimAssist.log');

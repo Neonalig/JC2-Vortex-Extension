@@ -4,7 +4,8 @@ const path = require('node:path');
 const exe = 'JustCause2.exe';
 const shortLaunch = 10_000;
 const reportDelay = 3_000;
-const fatalStartup = '8000dead';
+const steamTimeout = 60_000;
+const nativeFailure = '8000dead';
 
 async function entries(folder) {
   if (!folder) return [];
@@ -57,7 +58,7 @@ function childExit(log, start, stop) {
     const time = Date.parse(match[1]);
     if (time >= start && time <= stop) codes.add(match[2].toLowerCase());
   }
-  if (codes.has(fatalStartup)) return fatalStartup;
+  if (codes.has(nativeFailure)) return nativeFailure;
   return codes.size === 1 ? [...codes][0] : undefined;
 }
 
@@ -75,12 +76,13 @@ async function windowsReports(data, start, end) {
   return results.flat();
 }
 
-async function inspectLaunch({ root, vortexLog, start, stop, localAppData, programData }) {
+async function inspectLaunch({ root, vortexLog, start, stop, localAppData, programData, timedOut = false }) {
   const end = stop + reportDelay;
   const dumpFolder = localAppData && path.join(localAppData, 'CrashDumps');
   const [log, logs, localDumps, gameDumps, localReports, sharedReports] = await Promise.all([
     tail(vortexLog),
-    freshFiles(root, /^(?:JC2.*|dinput8|asiloader)\.log$/i, start, end),
+    Promise.all([root, path.join(root, 'scripts'), path.join(root, 'plugins')].map(folder =>
+      freshFiles(folder, /^(?:JC2.*|dinput8|asiloader)\.log$/i, start, end))),
     freshFiles(dumpFolder, /^JustCause2(?:\.exe)?[._-].*\.dmp$/i, start, end),
     Promise.all([root, path.join(root, 'CrashDumps')].map(folder =>
       freshFiles(folder, /\.(?:dmp|mdmp)$/i, start, end))),
@@ -89,23 +91,40 @@ async function inspectLaunch({ root, vortexLog, start, stop, localAppData, progr
   ]);
   const dumps = [...localDumps, ...gameDumps.flat()];
   const reports = [...localReports, ...sharedReports];
-  const nativeExit = (await Promise.all(logs.map(async file =>
-    [...(await tail(file)).matchAll(/^\[\d+\] Native exit 0x([0-9a-f]{8}) from .+/gmi)].pop()
-  ))).find(Boolean);
-  const code = nativeExit?.[1].toLowerCase() ?? childExit(log, start, stop);
+  const files = logs.flat();
+  const traces = await Promise.all(files.map(async file => {
+    const text = await tail(file);
+    const exit = [...text.matchAll(/^\[\d+\] Native exit 0x([0-9a-f]{8}) from .+/gmi)].pop();
+    if (!exit) return;
+    const exception = text.slice(exit.index).match(/^\[\d+\] Recent first-chance exception .+/mi)?.[0];
+    return { code: exit[1].toLowerCase(), nativeExit: exit[0], exception };
+  }));
+  const trace = traces.find(t => t?.exception) ?? traces.find(Boolean);
+  // Vortex does not identify the child in this log line. Ignore unrelated tools earlier in the session.
+  const code = trace?.code ?? childExit(log, Math.max(start, stop - shortLaunch), end);
   const early = stop - start <= shortLaunch;
-  if (!dumps.length && !reports.length && !nativeExit && code !== fatalStartup && !early) return;
-  return { root, vortexLog, logs, dumps, reports, code, nativeExit: nativeExit?.[0] };
+  if (!dumps.length && !reports.length && !trace && !failedExit(code) && !early && !timedOut) return;
+  return { root, vortexLog, logs: files, dumps, reports, ...trace, code, timedOut };
 }
 
-function watchLaunches(api, getRoot, getUserData, open, log) {
+function failedExit(code) {
+  return code && !/^0+$/.test(code);
+}
+
+function running(name) {
+  return require('winapi-bindings').GetProcessList().some(p => p.exeFile.toLowerCase() === name);
+}
+
+function watchLaunches(api, getRoot, getUserData, open, log, isRunning = running) {
   if (typeof api.onStateChange !== 'function') return;
   const id = 'jc2-launch-diagnostics';
   let lastStart = -1;
   let timer;
+  let waitingForSteam = false;
   let generation = 0;
   function clear() {
     generation++;
+    waitingForSteam = false;
     clearTimeout(timer);
     api.dismissNotification(id);
   }
@@ -113,6 +132,7 @@ function watchLaunches(api, getRoot, getUserData, open, log) {
   for (const event of ['will-deploy', 'will-deploy-single-mod', 'will-purge', 'profile-will-change', 'gamemode-activated'])
     api.events.on(event, clear);
   api.onStateChange(['session', 'base', 'toolsRunning'], (previous, current) => {
+    if (waitingForSteam) return;
     const key = exe.toLowerCase();
     if (current?.[key] && !previous?.[key]) clear();
     const stopped = previous?.[key];
@@ -120,8 +140,12 @@ function watchLaunches(api, getRoot, getUserData, open, log) {
     if (!root || !stopped || current?.[key] || !Number.isFinite(stopped.started) ||
         (stopped.exePath && path.resolve(stopped.exePath).toLowerCase() !== path.resolve(root, exe).toLowerCase())) return;
 
-    if (stopped.started <= lastStart) return;
-    lastStart = stopped.started;
+    stoppedGame(root, stopped.started);
+  });
+
+  function stoppedGame(root, start, timedOut = false) {
+    if (start <= lastStart) return;
+    lastStart = start;
     clear();
     const run = generation;
     const stop = Date.now();
@@ -130,15 +154,16 @@ function watchLaunches(api, getRoot, getUserData, open, log) {
     timer = setTimeout(async () => {
       try {
         const result = await inspectLaunch({
-          root, vortexLog, start: stopped.started, stop,
+          root, vortexLog, start, stop, timedOut,
           localAppData: process.env.LOCALAPPDATA, programData: process.env.ProgramData ?? process.env.PROGRAMDATA,
         });
-        if (!result || getRoot() !== root || generation !== run) return;
-        const confirmed = result.dumps.length || result.reports.length || result.nativeExit || result.code === fatalStartup;
+        if (!result || getRoot()?.toLowerCase() !== root.toLowerCase() || generation !== run) return;
+        const confirmed = result.dumps.length || result.reports.length || result.nativeExit || failedExit(result.code);
         api.sendNotification({
           id,
           type: 'warning',
-          message: confirmed ? 'Just Cause 2 failed' : 'Just Cause 2 closed shortly after launch',
+          message: confirmed ? 'Just Cause 2 failed' :
+            timedOut ? 'Steam did not start Just Cause 2 within 60 seconds' : 'Just Cause 2 closed shortly after launch',
           actions: [{ title: 'View Diagnostics', action: () => {
             clear();
             return showDiagnostics(api, open, result).catch(error =>
@@ -150,17 +175,54 @@ function watchLaunches(api, getRoot, getUserData, open, log) {
         log('warn', 'Could not check for JC2 launch diagnostics', { error: error.message });
       }
     }, reportDelay);
-  });
+  }
+
+  return async (root, store) => {
+    if (store && store !== 'steam') return;
+    if (!store && !(await entries(root)).some(e => e.name.toLowerCase() === 'steam_api.dll')) return;
+    try {
+      if (isRunning('steam.exe')) return;
+    } catch (error) {
+      log('warn', 'Could not check whether Steam is running', { error: error.message });
+      return;
+    }
+    clear();
+    const start = Date.now();
+    waitingForSteam = true;
+    // Vortex can stop tracking the launcher before Steam starts the game.
+    let seen = false;
+    function check() {
+      if (getRoot()?.toLowerCase() !== root.toLowerCase()) return clear();
+      try {
+        if (isRunning(exe.toLowerCase())) {
+          seen = true;
+          if (api.getState().session.base.toolsRunning?.[exe.toLowerCase()]) return clear();
+        } else if (seen || Date.now() - start >= steamTimeout) {
+          return stoppedGame(root, start, !seen);
+        }
+        timer = setTimeout(check, 2000);
+      } catch (error) {
+        clear();
+        log('warn', 'Could not track JC2 during Steam startup', { error: error.message });
+      }
+    }
+    timer = setTimeout(check, 2000);
+    return { launcher: 'steam', addInfo: { appId: '8190', parameters: [], launchType: 'gamestore' } };
+  };
 }
 
-async function showDiagnostics(api, open, { root, vortexLog, logs, dumps, reports, code, nativeExit }) {
+async function showDiagnostics(api, open, { root, vortexLog, logs, dumps, reports, code, nativeExit, exception, timedOut }) {
   const text = [
-    code === fatalStartup ? 'JC2 exited in its Steam wrapper (0x8000DEAD).' :
+    timedOut ? 'JC2 was not detected within 60 seconds. Check Steam sign-in and updates before retrying.' : null,
+    code === nativeFailure ? 'JC2 exited with 0x8000DEAD. The exit code alone does not identify the cause.' :
+      code === 'ffffffff' ? 'Exit 0xFFFFFFFF. For a Steam copy, check that Steam is running and signed in.' :
+      code === 'c0000005' ? 'Access violation (0xC0000005).' :
       code && !nativeExit ? 'Vortex recorded a child process exit during this run (0x' + code.toUpperCase() + ').' : null,
     nativeExit ? 'Native exit trace\n' + nativeExit : null,
-    dumps.length ? 'Dumps\n' + dumps.join('\n') : 'No new JC2 dump was found.',
+    exception ? 'Earlier exception (possibly handled)\n' + exception : null,
+    dumps.length ? 'Dumps\n' + dumps.join('\n') : 'No new JC2 dump was found. A launch warning does not create a dump.',
     reports.length ? 'Windows Error Reporting\n' + reports.join('\n') : null,
-    logs.length ? 'Game logs updated during this run\n' + logs.join('\n') : null,
+    logs.length ? 'Game logs updated during this run\n' + logs.join('\n') : 'No fresh game logs. Check plugin logging settings.',
     vortexLog ? 'Vortex log\n' + vortexLog : null,
   ].filter(Boolean).join('\n\n');
   const paths = {

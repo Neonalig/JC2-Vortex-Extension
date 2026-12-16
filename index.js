@@ -47,6 +47,7 @@ function main(context) {
   const { api } = context;
   const active = () => selectors.activeGameId(api.getState()) === id;
   const location = () => selectors.discoveryByGame(api.getState(), id)?.path;
+  let prepareLaunch;
   context.registerReducer(['session', 'plugins'], dependencyReducer);
   const error = err => {
     if (!(err instanceof util.UserCanceled)) api.showErrorNotification('JC2 setup failed', err, { allowReport: false });
@@ -63,6 +64,7 @@ function main(context) {
       ]),
     },
     executable: () => exe, requiredFiles: [exe, 'archives_win32/pc0.tab'],
+    requiresLauncher: async (root, store) => prepareLaunch?.(root, store),
     queryModPath: () => '.',
     setup: discovery => fs.ensureDirWritableAsync(path.join(discovery.path, 'dropzone'), () => Promise.resolve()),
     environment: { SteamAppId: '8190', GogAppId: '1833855510' },
@@ -185,7 +187,8 @@ function main(context) {
   context.once(() => {
     localThumbnails(api, covers(), active);
     managed = setupMods(api, { selectors, actions, util, log }, covers());
-    watchLaunches(api, () => active() ? location() : undefined, () => util.getVortexPath('userData'), util.opn, log);
+    prepareLaunch = watchLaunches(api, () => active() ? location() : undefined,
+      () => util.getVortexPath('userData'), util.opn, log);
     let deploymentGeneration = 0;
     let pendingDependencies;
     function clearDependencies() {
