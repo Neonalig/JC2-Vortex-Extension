@@ -205,6 +205,10 @@ function frameworkOptions(preview) {
     ['Errors Only', 'Report failed edits, faults and unexpected exits.', { Logging: 'Errors' }],
     ['Verbose', 'Include startup, asset edits, bindings and fault details.', { Logging: '1' }],
   ], 'Choose what to record in JC2AssetComposition.log.']);
+  groups.push(['Frame Profiler', [
+    ['Off', 'Disable the profiler hotkey.', { Profiler: '0' }],
+    ['Enable Hotkey', 'Press F10 in game to start or stop a capture. Save short sessions to JC2AssetComposition/Profiles.', { Profiler: '1' }],
+  ]]);
   const dumps = retention => ({ FaultDump: '1', DumpRetention: retention, SampleWorkers: '1' });
   groups.push(['Crash Dumps', [
     ['Disabled', 'Leave dump collection to Windows.', { FaultDump: '0', DumpRetention: 'Latest', SampleWorkers: '0' }],

@@ -95,6 +95,8 @@ try {
                 $contents = $reader.ReadToEnd()
                 if ($framework) {
                     $fields = ConvertFrom-StringData ($contents -replace '(?m)^(?:;|\[).*$', '')
+                    if ($fields.Profiler -notin @('0', '1') -or $fields.ProfileKey -ne '10' -or
+                        ($entry.FullName -eq $manualIni -and $fields.Profiler -ne '0')) { throw 'Invalid frame profiler configuration' }
                     if ($fields.SampleWorkers -ne $fields.FaultDump -or
                         ($fields.FaultDump -eq '0' -and $fields.DumpRetention -ne 'Latest')) { throw 'Invalid dump configuration' }
                 }
