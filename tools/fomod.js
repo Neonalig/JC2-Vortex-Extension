@@ -45,19 +45,28 @@ const mods = {
     'Tether Controls': [
       toggle('Retract Tether', 'Retraction',
         'Hold Retract Tether (B by default) to pull two anchors together. A tether can snap if you keep pulling against an obstacle.',
-        'Keep the tether at its original length. Retraction Speed has no effect.'),
+        'Keep the tether at its original length. Statues tug on attachment.'),
       ['Retraction Speed', [
         ['12 m/s', 'Pull at a moderate speed for moving props and vehicles.', { RetractionSpeed: '12.0' }],
         ['6 m/s', 'Halve the pull speed for precise positioning.', { RetractionSpeed: '6.0' }],
         ['18 m/s', 'Close long gaps faster with less time to stop the pull.', { RetractionSpeed: '18.0' }],
       ], 'Sets the maximum speed while holding Retract Tether.'],
       toggle('Initial Tug', 'InitialTug',
-        'Give props and vehicles a quick tug as the second anchor attaches.',
-        'Attach the second anchor without the initial jolt. You can still retract the tether manually.', true),
+        'Tug props, vehicles and other destructibles on attachment. Statues have a separate setting.',
+        'Skip the initial pull. You can still retract manually. Statues have a separate setting.', true),
       toggle('Cancel Reel', 'CancelReel',
         'Press Crouch (Left Ctrl by default) to cancel a grapple reel.',
         'Disable the Cancel Reel action and prompt added by Independent Tether.', false),
     ],
+    'Statue Tethers': {
+      when: ['Retraction', '1'],
+      groups: [
+        ['Baby Panay Statues', [
+          ['Require Retraction', 'Hold Retract Tether to pull down a statue.', { StatueTug: '0' }],
+          ['Tug on Attach', 'Give the statue a strong pull as soon as both anchors connect.', { StatueTug: '1' }],
+        ], 'Applies only to Baby Panay statues.'],
+      ],
+    },
   },
   'Parachute Momentum Fix': {
     Parachute: [
