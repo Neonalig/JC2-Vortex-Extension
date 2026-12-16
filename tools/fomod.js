@@ -130,6 +130,7 @@ const mods = {
     Map: [
       toggle('Fog of War', 'FogOfWar', 'Reveal remaining targets above 50% location completion. Full brightness at 85%. Includes Closer Zoom.',
         'Reveal remaining targets at any discovered location when zoomed in. Choose the zoom limit on the next page.'),
+      toggle('Show SAMs', 'ShowSAMs', 'Mark SAM sites with purple dots.', 'Hide SAM sites.', false, false),
       ['Shrink Icons', [
         ['Player', 'Shrink only the player arrow.', { ShrinkIcons: '1' }],
         ['None', 'Keep all icons at their original size.', { ShrinkIcons: '0' }, true],
