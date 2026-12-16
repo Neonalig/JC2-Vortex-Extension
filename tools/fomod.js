@@ -141,6 +141,7 @@ const mods = {
       toggle('Frame Rate Fix', 'FrameRateFix', 'Keep panning and zooming consistent across frame rates.',
         'Use the original map timing.'),
       toggle('Edge Pan', 'EdgePan', 'Pan at the screen edges.', 'Use the original map controls.'),
+      toggle('Drag Over Icons', 'DragOverIcons', 'Drag from an icon to pan. Click to open.', 'Open icons on mouse press.'),
     ],
     'Zoom Limit': {
       when: ['FogOfWar', '0'],
