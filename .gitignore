@@ -2,3 +2,4 @@ releases/
 build/
 node_modules/
 vendor/upstream.zip
+/local/
