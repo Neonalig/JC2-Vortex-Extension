@@ -98,7 +98,7 @@ test('cold Steam handoff waits for the game, reports a timeout and hands trackin
   t.mock.method(Date, 'now', () => now);
   t.mock.method(global, 'setTimeout', (fn, delay) => pending = { fn, delay });
   t.mock.method(global, 'clearTimeout', timer => { if (pending === timer) pending = undefined; });
-  const prepare = watchLaunches(api, () => root, () => root, null,
+  const { prepareLaunch: prepare } = watchLaunches(api, () => root, () => root, null,
     (_, message) => assert.fail(message), name => processes.has(name));
   assert.equal(await prepare(root, 'gog'), undefined);
   processes.add('steam.exe');
@@ -151,6 +151,139 @@ test('first-chance captures only accompany other exit evidence after a long sess
   const result = await inspectLaunch({ root, start, stop });
   assert.deepEqual(result.dumps, [crash]);
   assert.deepEqual(result.captures.sort(), captures);
+});
+
+test('zero-code snapshots require menu confirmation and never mask a crash dump', async t => {
+  const root = await fixture(t);
+  const stop = Date.now();
+  const launch = { root, start: stop - 2000, stop };
+  const folder = path.join(root, 'CrashDumps');
+  await fs.mkdir(folder);
+  const capture = path.join(folder, 'JustCause2.exe.123.789.2.dmp');
+  const snapshot = path.join(folder, 'JustCause2.exe.123.789.zero.dmp');
+  await fs.writeFile(capture, 'handled');
+  await fs.writeFile(snapshot, 'zero');
+  const early = await inspectLaunch(launch);
+  assert.equal(early.unexpected, true);
+  assert.equal(early.confirmed, false);
+  assert.deepEqual(early.snapshots, [snapshot]);
+  assert.deepEqual(early.dumps, []);
+  const stale = new Date(launch.start - 1000);
+  await fs.utimes(snapshot, stale, stale);
+  assert.deepEqual((await inspectLaunch(launch)).snapshots, []);
+  const log = path.join(root, 'JC2AssetComposition.log');
+  await fs.writeFile(log, '[2000] Confirmed menu exit.\n[3000] Zero-code exit 0x00000000 from JustCause2.exe');
+  await fs.writeFile(snapshot, 'zero');
+  assert.equal(await inspectLaunch(launch), undefined);
+  const dump = path.join(folder, 'JustCause2.exe.123.789.unhandled.dmp');
+  await fs.writeFile(dump, 'unhandled');
+  const result = await inspectLaunch(launch);
+  assert.deepEqual(result.dumps, [dump]);
+  assert.deepEqual(result.captures, [capture]);
+  assert.deepEqual(result.snapshots, [snapshot]);
+  assert.equal(result.confirmed, true);
+});
+
+test('only monitored exits without menu confirmation warn after long sessions with no failure evidence', async t => {
+  const root = await fixture(t);
+  const stop = Date.now();
+  const vortexLog = path.join(root, 'vortex.log');
+  const launch = { root, start: stop - 120_000, stop, vortexLog };
+  const log = path.join(root, 'JC2AssetComposition.log');
+  await fs.writeFile(vortexLog, new Date(stop).toISOString() + ' [INFO] child process exited with code: 0');
+  await fs.writeFile(log, '[1] JC2 Asset Composition');
+  assert.equal(await inspectLaunch(launch), undefined);
+  await fs.appendFile(log, '\n[2] Exit monitoring enabled.');
+  const missing = await inspectLaunch(launch);
+  assert.equal(missing.unexpected, true);
+  assert.equal(missing.confirmed, false);
+  await fs.appendFile(log, '\n[3] Confirmed menu exit.');
+  assert.equal(await inspectLaunch(launch), undefined);
+  await fs.appendFile(log, '\n[4] Native exit 0x8000DEAD from JustCause2.exe\n[5] Zero-code exit 0x00000000 from Steam');
+  const result = await inspectLaunch(launch);
+  assert.equal(result.code, '8000dead');
+  assert.equal(result.confirmed, true);
+});
+
+test('a fresh session marker works without logging and overrides conflicting menu intent in logs', async t => {
+  const root = await fixture(t);
+  const stop = Date.now();
+  const launch = { root, start: stop - 120_000, stop };
+  const session = path.join(root, 'JC2AssetComposition.session');
+  const log = path.join(root, 'JC2AssetComposition.log');
+  const snapshot = path.join(root, 'JustCause2.exe.123.456.5.zero.dmp');
+  await fs.writeFile(session, 'Exit monitoring enabled.\r\n');
+  assert.equal((await inspectLaunch(launch)).unexpected, true);
+  await fs.writeFile(session, 'Confirmed menu exit.\r\n');
+  await fs.writeFile(snapshot, 'zero');
+  assert.equal(await inspectLaunch(launch), undefined);
+  assert.deepEqual((await inspectLaunch(launch, true)).snapshots, [snapshot]);
+  await fs.writeFile(log, 'Exit monitoring enabled.\n[1000] Zero-code exit 0x00000000 from JustCause2.exe');
+  assert.equal(await inspectLaunch(launch), undefined);
+  const stale = new Date(launch.start - 1000);
+  await fs.utimes(session, stale, stale);
+  assert.equal((await inspectLaunch(launch)).unexpected, true);
+  await fs.writeFile(log, '[900] Confirmed menu exit.');
+  await fs.writeFile(session, 'Exit monitoring enabled.');
+  assert.equal((await inspectLaunch(launch)).unexpected, true);
+  await fs.writeFile(session, 'Confirmed menu exit.');
+  await fs.appendFile(log, '\n[1001] Unhandled exception 0xc0000005 at JustCause2.exe+0x1');
+  const failure = await inspectLaunch(launch);
+  assert.equal(failure.confirmed, true);
+  assert.equal(failure.code, 'c0000005');
+});
+
+test('Last Launch shows zero-code snapshots for normal exits and explains unexpected exits', async t => {
+  const root = await fixture(t);
+  let change, pending, dialog, notification;
+  const api = {
+    events: { on() {} },
+    onStateChange: (_, callback) => change = callback,
+    sendNotification: notice => notification = notice,
+    dismissNotification() {},
+    showDialog: (_, title, content) => { dialog = content.text; return { action: 'Close' }; },
+  };
+  t.mock.method(global, 'setTimeout', fn => pending = fn);
+  t.mock.method(global, 'clearTimeout', () => {});
+  const launches = watchLaunches(api, () => root, () => root, null, (_, message) => assert.fail(message));
+  await launches.showLast();
+  assert.match(dialog, /No completed launch/);
+  const log = path.join(root, 'JC2AssetComposition.log');
+  const exit = '[4] Zero-code exit 0x00000000 from JustCause2.exe';
+  await fs.writeFile(log, '[3] Confirmed menu exit.\n' + exit);
+  await fs.writeFile(path.join(root, 'JustCause2.exe.123.789.zero.dmp'), 'zero');
+  const started = Date.now() - 20_000;
+  change({ 'justcause2.exe': { started } }, {});
+  await pending();
+  assert.equal(notification, undefined);
+  await launches.showLast();
+  assert.match(dialog, /Confirmed menu exit/);
+  assert.match(dialog, /Zero-code snapshots[\s\S]+789\.zero\.dmp/);
+  await fs.writeFile(log, exit);
+  change({ 'justcause2.exe': { started: started + 1 } }, {});
+  await pending();
+  assert.match(notification.message, /exited unexpectedly/);
+  await notification.actions[0].action();
+  assert.match(dialog, /crash is unconfirmed/);
+});
+
+test('exit dumps report the last first-chance exception preceding the native exit in the same log', async t => {
+  const root = await fixture(t);
+  const stop = Date.now();
+  const launch = { root, start: stop - 120_000, stop };
+  const dump = path.join(root, 'JustCause2.exe.123.789.exit.dmp');
+  await fs.writeFile(dump, 'native exit');
+  assert.deepEqual((await inspectLaunch(launch)).dumps, [dump]);
+  await fs.writeFile(path.join(root, 'JC2AssetComposition.log'), [
+    '[400] First-chance exception 0xC0000005 at JustCause2.exe+0x1',
+    '[600] First-chance exception 0xC0000005 at JustCause2.exe+0x2',
+    '[850] Native exit 0x8000DEAD from JustCause2.exe+0x3',
+    '[900] First-chance exception 0xC0000005 at JustCause2.exe+0x4',
+  ].join('\r\n'));
+  const result = await inspectLaunch(launch);
+  assert.equal(result.code, '8000dead');
+  assert.match(result.exception, /\+0x2\n250 ms before exit/);
+  assert.deepEqual(result.captures, []);
 });
 
 test('launch diagnostics report a native exit after a long session', async t => {
@@ -477,7 +610,7 @@ test('different JC2 build requires the reviewed hash and a matching backup', { s
 
 test('Vortex registration, installer, deployment and optional dependency flow', async t => {
   const dir = await fixture(t);
-  let game, installer, action, sheet, opened, buttons, extract, pluginReducer;
+  let game, installer, action, lastLaunch, sheet, opened, buttons, extract, pluginReducer;
   const packages = require('./packages.json');
   const record = { state: 'finished', localPath: packages.loader.name, game: ['justcause2'] };
   const mods = {};
@@ -566,7 +699,10 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   const base = path.resolve(process.env.JC2_PACKAGE || '.');
   let extractImage;
   require(path.join(base, 'index.js')).default({
-    api, registerGame: g => game = g, registerAction: (...args) => action = args[5],
+    api, registerGame: g => game = g, registerAction: (...args) => {
+      if (args[4] === 'Check Setup') action = args[5];
+      if (args[4] === 'Last Launch') lastLaunch = args[5];
+    },
     registerAttributeExtractor: (priority, f) => {
       if (priority === 200) extractImage = f;
       else extract = f;
@@ -579,6 +715,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     registerInstaller: (...args) => installer = args, once: f => f(),
   });
   assert.equal(game.queryArgs.steam[0].id, '8190');
+  assert.equal(typeof lastLaunch, 'function');
   assert.equal(game.queryArgs.gog[0].id, '1833855510');
   assert.ok(game.queryArgs.registry.some(r => r.id.endsWith('Steam App 8190:InstallLocation')));
   assert.ok(game.queryArgs.registry.some(r => r.id.endsWith('GOG.com\\Games\\1833855510:path')));

@@ -7,6 +7,7 @@ const reportDelay = 3_000;
 const steamTimeout = 60_000;
 const nativeFailure = '8000dead';
 const firstChance = /^JustCause2\.exe\.\d+\.\d+(?:\.\d+)?\.dmp$/i;
+const zeroDump = /^JustCause2\.exe\.\d+\.\d+(?:\.\d+)?\.(?:zero|clean)\.dmp$/i;
 
 async function entries(folder) {
   if (!folder) return [];
@@ -77,7 +78,7 @@ async function windowsReports(data, start, end) {
   return results.flat();
 }
 
-async function inspectLaunch({ root, vortexLog, start, stop, localAppData, programData, timedOut = false }) {
+async function inspectLaunch({ root, vortexLog, start, stop, localAppData, programData, timedOut = false }, manual = false) {
   const end = stop + reportDelay;
   const dumpFolder = localAppData && path.join(localAppData, 'CrashDumps');
   const [log, logs, localDumps, gameDumps, localReports, sharedReports] = await Promise.all([
@@ -91,30 +92,47 @@ async function inspectLaunch({ root, vortexLog, start, stop, localAppData, progr
     windowsReports(programData, start, end),
   ]);
   const fresh = [...localDumps, ...gameDumps.flat()];
-  const dumps = fresh.filter(file => !firstChance.test(path.basename(file)));
+  const dumps = fresh.filter(file => !firstChance.test(path.basename(file)) && !zeroDump.test(path.basename(file)));
+  const snapshots = fresh.filter(file => zeroDump.test(path.basename(file)));
   const captures = fresh.filter(file => firstChance.test(path.basename(file)));
   const reports = [...localReports, ...sharedReports];
   const files = logs.flat();
   const traces = await Promise.all(files.map(async file => {
     const text = await tail(file);
-    const exit = [...text.matchAll(/^\[\d+\] Native exit 0x([0-9a-f]{8}) from .+/gmi)].pop();
-    if (!exit) {
-      const fault = [...text.matchAll(/^\[(\d+)\] First-chance exception .+/gmi)].pop();
-      if (fault) return { fault: fault[0], tick: Number(fault[1]) };
-      return;
-    }
+    const exits = [...text.matchAll(/^\[(\d+)\] (?:(?:Native|Zero-code|Clean) exit|Unhandled exception) 0x([0-9a-f]{8}) (?:from|at) .+/gmi)];
+    const exit = exits.reverse().find(match => failedExit(match[2])) ?? exits[0];
+    const fault = [...text.slice(0, exit?.index).matchAll(/^\[(\d+)\] First-chance exception .+/gmi)].pop();
+    const framework = path.basename(file).toLowerCase() === 'jc2assetcomposition.log';
+    const result = {
+      fault: fault?.[0], tick: Number(fault?.[1]),
+      monitored: framework && /^(?:\[\d+\] )?Exit monitoring enabled\.\s*$/mi.test(text),
+      menu: framework && /^(?:\[\d+\] )?Confirmed menu exit\.\s*$/mi.test(text),
+    };
+    if (!exit) return result;
+    const code = exit[2].toLowerCase();
+    if (!failedExit(code)) return { ...result, zero: true, exitTick: Number(exit[1]) };
     const exception = text.slice(exit.index).match(/^\[\d+\] Recent first-chance exception .+/mi)?.[0];
-    return { code: exit[1].toLowerCase(), nativeExit: exit[0], exception };
+    return { ...result, code, nativeExit: exit[0], exitTick: Number(exit[1]), exception };
   }));
-  const trace = traces.find(t => t?.exception) ?? traces.find(t => t?.nativeExit);
-  const fault = traces.filter(t => t?.fault).sort((a, b) => b.tick - a.tick)[0];
-  const elapsed = Number(trace?.nativeExit.match(/^\[(\d+)\]/)?.[1]) - fault?.tick;
+  const trace = traces.find(t => t.exception) ?? traces.find(t => t.nativeExit);
+  const zero = traces.find(t => t.zero);
+  const exitTick = trace?.exitTick ?? zero?.exitTick;
+  const fault = traces.filter(t => t.fault && (exitTick === undefined || t.tick <= exitTick)).sort((a, b) => b.tick - a.tick)[0];
+  const elapsed = exitTick - fault?.tick;
   const exception = trace?.exception ?? (elapsed >= 0 ? fault.fault + '\n' + elapsed + ' ms before exit.' : fault?.fault);
   // Vortex does not identify the child in this log line. Ignore unrelated tools earlier in the session.
-  const code = trace?.code ?? childExit(log, Math.max(start, stop - shortLaunch), end);
-  const early = stop - start <= shortLaunch;
-  if (!dumps.length && !reports.length && !trace && !failedExit(code) && !early && !timedOut) return;
-  return { root, vortexLog, logs: files, dumps, captures, reports, nativeExit: trace?.nativeExit, exception, code, timedOut };
+  const code = trace?.code ?? childExit(log, Math.max(start, stop - shortLaunch), end)
+    ?? (zero || snapshots.length ? '00000000' : undefined);
+  const session = path.join(root, 'JC2AssetComposition.session');
+  const marker = await modifiedBetween(session, start, end) ? (await tail(session)).trim() : '';
+  const menu = marker ? marker === 'Confirmed menu exit.' : traces.some(t => t.menu);
+  const monitored = marker ? marker === 'Exit monitoring enabled.' : traces.some(t => t.monitored);
+  const confirmed = Boolean(dumps.length || reports.length || trace || failedExit(code));
+  const unexpected = !confirmed && !menu && Boolean(zero || snapshots.length || monitored);
+  const early = !menu && stop - start <= shortLaunch;
+  if (!manual && !confirmed && !unexpected && !early && !timedOut) return;
+  return { root, vortexLog, logs: files, dumps, captures, snapshots, reports, nativeExit: trace?.nativeExit,
+    exception, code, timedOut, start, stop, confirmed, unexpected, menu };
 }
 
 function failedExit(code) {
@@ -128,7 +146,7 @@ function running(name) {
 function watchLaunches(api, getRoot, getUserData, open, log, isRunning = running) {
   if (typeof api.onStateChange !== 'function') return;
   const id = 'jc2-launch-diagnostics';
-  let lastStart = -1;
+  let last;
   let timer;
   let waitingForSteam = false;
   let generation = 0;
@@ -154,25 +172,26 @@ function watchLaunches(api, getRoot, getUserData, open, log, isRunning = running
   });
 
   function stoppedGame(root, start, timedOut = false) {
-    if (start <= lastStart) return;
-    lastStart = start;
+    if (last && start <= last.start) return;
     clear();
     const run = generation;
     const stop = Date.now();
     const userData = getUserData();
     const vortexLog = userData && path.join(userData, 'vortex.log');
+    const launch = {
+      root, vortexLog, start, stop, timedOut,
+      localAppData: process.env.LOCALAPPDATA, programData: process.env.ProgramData ?? process.env.PROGRAMDATA,
+    };
+    last = launch;
     timer = setTimeout(async () => {
       try {
-        const result = await inspectLaunch({
-          root, vortexLog, start, stop, timedOut,
-          localAppData: process.env.LOCALAPPDATA, programData: process.env.ProgramData ?? process.env.PROGRAMDATA,
-        });
+        const result = await inspectLaunch(launch);
         if (!result || getRoot()?.toLowerCase() !== root.toLowerCase() || generation !== run) return;
-        const confirmed = result.dumps.length || result.reports.length || result.nativeExit || failedExit(result.code);
         api.sendNotification({
           id,
           type: 'warning',
-          message: confirmed ? 'Just Cause 2 failed' :
+          message: result.confirmed ? 'Just Cause 2 failed' :
+            result.unexpected ? 'Just Cause 2 exited unexpectedly' :
             timedOut ? 'Steam did not start Just Cause 2 within 60 seconds' : 'Just Cause 2 closed shortly after launch',
           actions: [{ title: 'View Diagnostics', action: () => {
             clear();
@@ -187,7 +206,20 @@ function watchLaunches(api, getRoot, getUserData, open, log, isRunning = running
     }, reportDelay);
   }
 
-  return async (root, store) => {
+  async function showLast() {
+    if (!last || getRoot()?.toLowerCase() !== last.root.toLowerCase()) {
+      return api.showDialog('info', 'Just Cause 2 Launch Diagnostics', {
+        text: 'No completed launch recorded for this installation since Vortex started.',
+      }, [{ label: 'Close' }]);
+    }
+    try {
+      return await showDiagnostics(api, open, await inspectLaunch(last, true));
+    } catch (error) {
+      api.showErrorNotification('Could not open JC2 launch diagnostics', error, { allowReport: false });
+    }
+  }
+
+  async function prepareLaunch(root, store) {
     if (store && store !== 'steam') return;
     if (!store && !(await entries(root)).some(e => e.name.toLowerCase() === 'steam_api.dll')) return;
     try {
@@ -218,13 +250,19 @@ function watchLaunches(api, getRoot, getUserData, open, log, isRunning = running
     }
     timer = setTimeout(check, 2000);
     return { launcher: 'steam', addInfo: { appId: '8190', parameters: [], launchType: 'gamestore' } };
-  };
+  }
+  return { prepareLaunch, showLast };
 }
 
-async function showDiagnostics(api, open, { root, vortexLog, logs, dumps, captures, reports, code, nativeExit, exception, timedOut }) {
+async function showDiagnostics(api, open, { root, vortexLog, logs, dumps, captures, snapshots, reports, code, nativeExit,
+  exception, timedOut, start, stop, menu, unexpected }) {
   const text = [
+    new Date(start).toLocaleString() + ' (' + Math.round((stop - start) / 1000) + ' seconds)',
     timedOut ? 'JC2 was not detected within 60 seconds. Check Steam sign-in and updates before retrying.' : null,
-    code === nativeFailure ? 'JC2 exited with 0x8000DEAD. The exit code alone does not identify the cause.' :
+    unexpected ? 'Unexpected exit. No menu exit was recorded. A crash is unconfirmed.' :
+      menu ? 'Confirmed menu exit.' : null,
+    code && !failedExit(code) ? 'Zero-code exit (0x00000000).' :
+      code === nativeFailure ? 'JC2 exited with 0x8000DEAD. The exit code alone does not identify the cause.' :
       code === 'ffffffff' ? 'Exit 0xFFFFFFFF. For a Steam copy, check that Steam is running and signed in.' :
       code === 'c0000005' ? 'Access violation (0xC0000005).' :
       code && !nativeExit ? 'Vortex recorded a child process exit during this run (0x' + code.toUpperCase() + ').' : null,
@@ -232,6 +270,7 @@ async function showDiagnostics(api, open, { root, vortexLog, logs, dumps, captur
     exception ? 'Earlier exception (possibly handled)\n' + exception : null,
     dumps.length ? 'Crash dumps\n' + dumps.join('\n') : 'No new JC2 crash dump was found.',
     captures.length ? 'First-chance dumps (possibly handled)\n' + captures.join('\n') : null,
+    snapshots.length ? 'Zero-code snapshots\n' + snapshots.join('\n') : null,
     reports.length ? 'Windows Error Reporting\n' + reports.join('\n') : null,
     logs.length ? 'Game logs updated during this run\n' + logs.join('\n') : 'No fresh game logs. Check plugin logging settings.',
     vortexLog ? 'Vortex log\n' + vortexLog : null,
@@ -240,6 +279,7 @@ async function showDiagnostics(api, open, { root, vortexLog, logs, dumps, captur
     'Open Game Folder': root,
     ...(dumps.length ? { 'Open Dump Folder': path.dirname(dumps[0]) } : {}),
     ...(captures.length ? { 'Open Capture Folder': path.dirname(captures[0]) } : {}),
+    ...(snapshots.length ? { 'Open Snapshot Folder': path.dirname(snapshots[0]) } : {}),
     ...(reports.length ? { 'Open Report Folder': path.dirname(reports[0]) } : {}),
     ...(vortexLog ? { 'Open Vortex Log': vortexLog } : {}),
   };
