@@ -6,7 +6,7 @@ const mods = {
   JC2IndependentTether: ['Independent Tether', 'Grappling Hook', 'Connect, retract and release tethers. Switch weapons during grapple reels.'],
   JC2GrappleAimAssist: ['Grapple Aim Assist', 'Grappling Hook', 'Keep the grapple on a target as the crosshair moves past its edge.'],
   JC2FallingControl: ['Falling Control', 'Movement', 'Set the speed at which Rico enters freefall and unlock full camera rotation during a fall.'],
-  JC2BugFixes: ['JC2 Bug Fixes', 'Bug Fixes', 'Fix crashes, startup loading, settlement rounding, grapple camera and Black Market music.', ' Requires JC2 Asset Composition 0.7.21 or later.'],
+  JC2BugFixes: ['JC2 Bug Fixes', 'Bug Fixes', 'Fix crashes, startup loading, settlement rounding, grapple camera and Black Market music.', ' Requires JC2 Asset Composition 0.7.22 or later.'],
   'JC2-Vehicle-Camera-Modes': ['Vehicle Camera Modes', 'Vehicles', 'Cycle stock, raised chase and first-person vehicle views.'],
   'JC2-Panau-Radio': ['Panau Radio', 'Audio', 'Tune into live radio stations in vehicles. Requires a station pack.'],
   'JC2-Panau-Radio-Example-Stations': ['Panau Radio Example Stations', 'Audio', 'Music, mixed and talk stations for Panau Radio.', ' Requires Panau Radio.'],
@@ -21,7 +21,7 @@ function metadata(id, version) {
   const minimum = {
     'JC2-Wingsuit': '0.7.6', JC2IndependentTether: '0.7.6', 'JC2-Parachute-Improvements': '0.7.5',
     'JC2-Black-Market-Improvements': '0.7.6', 'JC2-Panau-Map-Tools': '0.7.15',
-    JC2GrappleAimAssist: '0.7.18', JC2FallingControl: '0.7.15', JC2BugFixes: '0.7.21-0',
+    JC2GrappleAimAssist: '0.7.18', JC2FallingControl: '0.7.15', JC2BugFixes: '0.7.22-0',
     'JC2-Vehicle-Camera-Modes': '0.7.15', 'JC2-Panau-Radio': '0.7.12', 'JC2-UI-Tweaks': '0.7.18',
   };
   const versionNeeded = minimum[id];
