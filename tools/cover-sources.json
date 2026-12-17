@@ -1,0 +1,61 @@
+{
+  "Hoverboard": {
+    "Source": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/8190/ss_1e816081cb2576e404ff64c7754b1cb70cb7a937.1920x1080.jpg?t=1796387795",
+    "SHA256": "1D823D890B98FC3451CA3BBB0825FFA23AE11762E9A75C45B9857464725C749D",
+    "Options": {
+      "Top": "HOVER",
+      "Bottom": "BOARD",
+      "Caption": "Glide over land and water",
+      "X": 53
+    },
+    "Output": "Hoverboard/artwork/cover.png"
+  },
+  "Spawn Helper": {
+    "Source": "760/remote/8190/screenshots/20261216215737_1.jpg",
+    "SHA256": "3CA6AEB9AFB5284FA355FB235E83E54865F281F74CED62F9194B3B7D3193EEF9",
+    "Options": {
+      "Top": "SPAWN",
+      "Bottom": "HELPER",
+      "Caption": "Choose where to respawn",
+      "Scale": 2.16,
+      "X": 266,
+      "Y": -99
+    },
+    "Output": "Spawn Helper/artwork/cover.png"
+  },
+  "Vehicle Hijacking": {
+    "Source": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/8190/ss_8ea58d7b3a6c5cc82873d8f304e068c96d888eb7.1920x1080.jpg?t=1796387795",
+    "SHA256": "B5E8511231F85930AEFDA78E9B186297EBD5CB86526D1E8317DDAA79A4174367",
+    "Options": {
+      "Top": "VEHICLE",
+      "Bottom": "HIJACKING",
+      "Caption": "Take over hostile vehicles",
+      "X": 302
+    },
+    "Output": "Vehicle Hijacking/artwork/cover.png"
+  },
+  "Vehicle Impacts": {
+    "Source": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/8190/ss_dae76675f5d4caaea96dcd3f64fead5c3ba50362.1920x1080.jpg?t=1796387795",
+    "SHA256": "3BA72B5F39A67CF5A03D39D0B2FE27BD4FCF99D253F6639682014FAA08241D90",
+    "Options": {
+      "Top": "VEHICLE",
+      "Bottom": "IMPACTS",
+      "Caption": "Stronger collision damage",
+      "X": 202
+    },
+    "Output": "Vehicle Impacts/artwork/cover.png"
+  },
+  "DXVK": {
+    "Source": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/8190/ss_8d164f548b7861512aa6e13cd8d274098ade7e92.1920x1080.jpg?t=1796387795",
+    "SHA256": "0156DA1C8EBF8CD00EFEAB7BA69183956BD0613DCC7823E73D4C4DEBD47BCE5D",
+    "Options": {
+      "Top": "DXVK",
+      "Bottom": "SUPPORT",
+      "Caption": "Run Just Cause 2 on Vulkan",
+      "X": 311,
+      "Accent": "#A6EDDA",
+      "Background": "#0B2220"
+    },
+    "Output": "Vortex Extension/artwork/dxvk-cover.png"
+  }
+}

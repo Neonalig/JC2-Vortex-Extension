@@ -149,7 +149,20 @@ Run from the extension folder with a project cover and the Asset Composition SDK
 Use a unique folder name. The starter creates a sibling directory and leaves existing projects alone.
 The starter initializes Git on main. Implement the feature in src/Plugin.cpp and add tests in tests/Smoke.cpp.
 Keep the first choice in each fomod.json group in sync with the INI and C++ defaults.
-Use a project-specific 1280 x 720 PNG for artwork/cover.png and add gameplay checks to INSTALL.md before distribution.
+Use only Just Cause 2 screenshots or official Just Cause 2 images for covers. Add gameplay checks to INSTALL.md before distribution.
+
+### Cover artwork
+
+Use tools/new-cover.ps1 to lay out a 1280 x 720 PNG. Record the source, SHA-256 and layout settings in tools/cover-sources.json. Local Steam screenshot paths start inside the account's userdata folder. Steam store screenshots come from app 8190.
+
+```powershell
+$entry = (Get-Content ./tools/cover-sources.json -Raw | ConvertFrom-Json -AsHashtable)['Hoverboard']
+$photo = './build/hoverboard-source.jpg'
+Invoke-WebRequest $entry.Source -OutFile $photo
+if ((Get-FileHash $photo).Hash -ne $entry.SHA256) { throw 'Unexpected screenshot' }
+$options = $entry.Options
+./tools/new-cover.ps1 -Source $photo -Output (Join-Path .. $entry.Output) @options
+```
 The shared builder runs CTest and checks the installer combinations. Add -Preview for forced logging.
 
 Set `framework` to true in fomod.json for a runtime dependency on Asset Composition.

@@ -968,7 +968,15 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     assert.equal(dxvk.attributes.jc2Setup, 'dxvk');
     assert.equal(dxvk.attributes.category, '25');
     assert.equal(dxvk.attributes.version, packages.dxvk.version);
-    assert.ok(dxvk.attributes.pictureUrl);
+    const currentCover = dxvk.attributes.pictureUrl;
+    assert.ok(currentCover);
+    dxvk.attributes.pictureUrl = new URL(
+      '32e9190076e4985b7c5f2a6cdbba870f3663bb822e2d1fb4d298123b70e97acb.png', currentCover).href;
+    await events.startup();
+    assert.equal(dxvk.attributes.pictureUrl, currentCover);
+    dxvk.attributes.pictureUrl = 'custom-cover';
+    await events.startup();
+    assert.equal(dxvk.attributes.pictureUrl, 'custom-cover');
     assert.equal(profile.modState[dxvkId].enabled, false);
     assert.equal(deployments, before.deployments);
     choice = 'Close';

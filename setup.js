@@ -1,4 +1,5 @@
 const path = require('path');
+const { pathToFileURL } = require('url');
 const fs = require('fs').promises;
 const { prepare, hash, inspect } = require('./patch');
 const { scan } = require('./scan');
@@ -57,16 +58,21 @@ function setupMods(api, { selectors, actions, util, log }, coverFolder) {
   const existing = kind => mods().find(mod => mod.attributes?.jc2Setup === kind);
   const enabled = (p, mod) => p?.modState?.[mod.id]?.enabled;
 
+  const previousDxvkCover = pathToFileURL(path.join(coverFolder,
+    '32e9190076e4985b7c5f2a6cdbba870f3663bb822e2d1fb4d298123b70e97acb.png')).href;
+
   async function addCover(mod) {
     const kind = mod?.attributes?.jc2Setup;
-    if (mod.attributes?.pictureUrl || !['patch', 'loader', 'dxvk'].includes(kind)) return;
+    const picture = mod.attributes?.pictureUrl;
+    if (picture && !(kind === 'dxvk' && picture === previousDxvkCover)) return;
+    if (!['patch', 'loader', 'dxvk'].includes(kind)) return;
     const file = path.join('artwork', kind === 'dxvk' ? 'dxvk-cover.png' :
       kind === 'patch' ? '4gb-patch-cover.png' : 'ultimate-asi-loader-cover.png');
     try {
       const data = await fs.readFile(path.join(__dirname, file));
       const url = await cacheCover(coverFolder, data, path.extname(file));
       const current = api.getState().persistent.mods[game]?.[mod.id];
-      if (current?.attributes?.jc2Setup === kind && !current.attributes.pictureUrl)
+      if (current?.attributes?.jc2Setup === kind && current.attributes.pictureUrl === picture)
         api.store.dispatch(actions.setModAttribute(game, mod.id, 'pictureUrl', url));
     } catch (err) {
       log('warn', 'Could not add JC2 setup cover', { file, error: err.message });
