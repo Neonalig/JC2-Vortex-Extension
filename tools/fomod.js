@@ -256,7 +256,7 @@ const mods = {
     'Vehicle Radio': [
       toggle('Taxi Passenger Radio', 'TaxiPassengerRadio',
         'Use Tune Radio from a passenger seat in Cut Content Transport taxis.',
-        'Require the driver seat for vehicle-only radio in Transport taxis.', true, false, 'JC2CutContentTransport.asi'),
+        'Require the driver seat for vehicle-only radio in Transport taxis.', null, true, 'JC2CutContentTransport.asi'),
       ['Remember Station', [
         ['Never', 'Start without a saved station.', { RememberVehicle: '0' }],
         ['Same Model', 'Recall the last setting for this model.', { RememberVehicle: '1' }],
