@@ -224,7 +224,7 @@ const mods = {
       toggle('Edge Pan', 'EdgePan', 'Pan at the screen edges.', 'Use the original map controls.'),
       toggle('Drag Over Icons', 'DragOverIcons', 'Drag from an icon to pan. Click to open.', 'Open icons on mouse press.'),
       toggle('Precise Hover', 'PreciseHover', 'Prefer the icon nearest the pointer when icons overlap.', 'Use the original icon selection.'),
-      toggle('Snap To Dots', 'SnapToDots', 'Snap GPS markers to nearby visible completion dots.', 'Place GPS markers at the pointer between map icons.', false, false),
+      toggle('Snap To Dots', 'SnapToDots', 'Snap GPS markers to nearby visible completion dots.', 'Place GPS markers at the pointer between map icons.'),
     ],
     'Travel Options': [
       mapOption('Fast Travel', 'FastTravel', 'Add Fast Travel to eligible settlement details.', 'Use the Black Market to extract.'),
@@ -278,7 +278,7 @@ const mods = {
 };
 
 function mapOption(name, key, on, off) {
-  const group = toggle(name, key, on, off, false, false);
+  const group = toggle(name, key, on, off);
   group[3].installIni = { section: 'Map', folder: 'JC2PanauMapTools' };
   return group;
 }
@@ -310,40 +310,40 @@ function diagnosticsOptions(framework) {
 }
 
 function frameworkOptions(preview, ini) {
-  const groups = [
+  const settings = [
     ['Asset Mode', [
       ['Normal', 'Merge assets and apply control bindings.', { DiagnosticsOnly: '0' }],
       ['Diagnostics Only', 'Skip asset edits and profile changes. Native plugins remain active.', { DiagnosticsOnly: '1' }],
     ]],
   ];
-  if (preview) groups.push(...previewDiagnostics());
-  else groups.push(diagnosticsOptions(true));
-  groups.push(['Frame Profiler', [
+  const diagnostics = preview ? previewDiagnostics() : [diagnosticsOptions(true)];
+  diagnostics.push(['Frame Profiler', [
     ['Off', 'Disable the profiler hotkey.', { Profiler: '0' }],
     ['Enable Hotkey', 'Press F10 in game to start or stop a capture. Save short sessions to JC2AssetComposition/Profiles.', { Profiler: '1' }],
   ]]);
-  if (/^StagedStartup=/m.test(ini)) groups.push(['Gameplay Startup', [
+  if (/^StagedStartup=/m.test(ini)) settings.push(['Gameplay Startup', [
     ['Normal', 'Start gameplay mods together when the local player is ready.', { StagedStartup: '0' }],
       ['Staged', 'Start workers first, then one gameplay installer every four seconds.', { StagedStartup: '1' }],
   ]]);
-  if (/^StartupToasts=/m.test(ini)) groups.push(['Startup Toasts', [
+  if (/^StartupToasts=/m.test(ini)) diagnostics.push(['Startup Toasts', [
     ['Off', 'Show only failures and timeouts.', { StartupToasts: '0' }],
     ['On', 'Show gameplay mods in startup order with load times.', { StartupToasts: '1' }],
   ]]);
   const dumps = retention => ({ FaultDump: '1', DumpRetention: retention, SampleWorkers: '1' });
-  groups.push(['Crash Dumps', [
+  diagnostics.push(['Crash Dumps', [
     ['Disabled', 'Leave dump collection to Windows.', { FaultDump: '0', DumpRetention: 'Latest', SampleWorkers: '0' }],
     ['Keep Latest', 'Replace the previous dump each time.', dumps('Latest')],
     ['Keep Multiple', 'Keep up to 10 dumps per session.', dumps('Multiple')],
     ['Keep All', 'Uncapped. Repeated faults can fill the drive. Not recommended.', dumps('All')],
   ], 'Dumps include worker samples when available and may contain private data. Saved locally per session.']);
-  return { Diagnostics: groups };
+  return { Settings: settings, Diagnostics: diagnostics };
 }
 
 function previewDiagnostics() {
+  // SelectAll ticks every choice in its group. Leave the disabled choice unticked under the same visible heading.
   return [
     ['Diagnostic Logging', [['Enabled', 'Preview builds always record diagnostic messages.']], undefined, { locked: 'SelectAll' }],
-    ['Release Option', [['Disabled', 'Available in release builds.']], undefined, { locked: 'SelectAny' }],
+    ['', [['Disabled', 'Available in release builds.']], undefined, { locked: 'SelectAny' }],
   ];
 }
 

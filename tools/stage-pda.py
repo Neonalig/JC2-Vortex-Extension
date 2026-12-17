@@ -50,8 +50,8 @@ def stage_variants(builder, game, stage, mod, stock):
     settings = "".join(f"{key}={int(value)}\n" for key, value in defaults.items())
     settings += f"; 0 None, 1 Player, 2 Everything\nShrinkIcons={tool['DEFAULT_SHRINK_MODE']}\nShowSAMs=1\n"
     settings += "; 0 Never, 1 Discovered, 2 Always, 3 With Settlement Targets, 4 100% Completion\nFactionItems=4\nRadarDots=1\n"
-    settings += "SnapToDots=0\nPreciseHover=1\n"
-    settings += "; FastTravel=0\n; RooftopMarkers=0\n"
+    settings += "SnapToDots=1\nPreciseHover=1\n"
+    settings += "; FastTravel=1\n; RooftopMarkers=1\n"
     (stage / (stem + ".ini")).write_text(f"[{section}]\n" + settings + "Logging=0\n", encoding="ascii")
 
 
