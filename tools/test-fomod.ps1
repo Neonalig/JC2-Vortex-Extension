@@ -78,6 +78,7 @@ try {
         if ($logGroups.Count -ne 1) { throw 'Expected one Diagnostic Logging group' }
         foreach ($option in $xml.SelectNodes('//group[@name="Diagnostic Logging"]/plugins/plugin')) {
             if ($option.name -match '\((vanilla|recommended)\)') { throw 'Diagnostic Logging is a mod setting' }
+            if ($preview) { continue }
             $flag = $option.SelectSingleNode('conditionFlags/flag')
             $logFlagName = $flag.GetAttribute('name')
             $logFlags[$flag.InnerText] = switch -Regex ($option.name) {
@@ -88,9 +89,11 @@ try {
             }
         }
         if ($preview) {
-            if ($logFlags.Count -ne 2 -or
-                !$logGroups[0].SelectSingleNode('plugins/plugin[@name="Enabled"]/typeDescriptor/type[@name="Required"]') -or
-                !$logGroups[0].SelectSingleNode('plugins/plugin[@name="Disabled"]/typeDescriptor/type[@name="NotUsable"]')) {
+            $choices = $logGroups[0].SelectNodes('plugins/plugin')
+            if ($logGroups[0].type -ne 'SelectAny' -or $choices.Count -ne 2 -or
+                !$logGroups[0].SelectSingleNode('plugins/plugin[@name="Enabled"]/typeDescriptor/type[@name="NotUsable"]') -or
+                !$logGroups[0].SelectSingleNode('plugins/plugin[@name="Disabled"]/typeDescriptor/type[@name="NotUsable"]') -or
+                $logGroups[0].SelectSingleNode('plugins/plugin/conditionFlags')) {
                 throw 'Expected both logging options to be visible and locked in preview builds'
             }
         } else {
@@ -150,6 +153,7 @@ try {
     $visibility = @{}
     $branches = @{}
     foreach ($group in $groups) {
+        if ($Unified -and $preview -and $group.name -eq 'Diagnostic Logging') { continue }
         $options = $group.SelectNodes('plugins/plugin')
         $defaultType = 'typeDescriptor/type[@name="Recommended" or @name="Required"]'
         if ($group.SelectSingleNode('plugins/plugin/typeDescriptor/dependencyType')) {
@@ -182,13 +186,21 @@ try {
                 }
             }
         }
-        $flags = $group.SelectNodes('plugins/plugin[not(typeDescriptor/type/@name="NotUsable")]/conditionFlags/flag')
+        $flags = $group.SelectNodes('plugins/plugin/conditionFlags/flag')
         $key = $flags[0].GetAttribute('name')
         if ($choices.ContainsKey($key) -or $group.SelectNodes('plugins/plugin/conditionFlags/flag').Count -ne $options.Count) {
             throw "Invalid group $key"
         }
         $choices[$key] = @($flags | ForEach-Object { $_.InnerText })
         $defaults[$key] = $default[0].SelectSingleNode('conditionFlags/flag').InnerText
+    }
+    if (!$choices.Count) {
+        if (!$xml.SelectSingleNode('/config/requiredInstallFiles/file[@destination="' + $manualIni + '"]') -or
+            $xml.SelectSingleNode('/config/conditionalFileInstalls')) {
+            throw 'Expected a required INI for the read-only installer'
+        }
+        Write-Output "$Archive passed read-only installer validation."
+        return
     }
 
     # All groups on a conditional page are selected together.

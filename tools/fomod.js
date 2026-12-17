@@ -363,13 +363,20 @@ function build(project, stage, output, id, version) {
   let nextFlag = 0;
   const flags = new Map();
   function groupXml([name, options, intro, settings = {}], when) {
+    if (settings.locked) {
+      const entries = options.map(([label, note]) =>
+        '<plugin name="' + escapeXml(label) + '"><description>' + escapeXml(note) + '</description>' +
+        '<image path="' + cover + '"/><typeDescriptor><type name="NotUsable"/></typeDescriptor></plugin>');
+      return '<group name="' + escapeXml(name) + '" type="SelectAny"><plugins order="Explicit">' +
+        entries.join('\n') + '</plugins></group>';
+    }
     const i = nextFlag++;
-    const { preferred = 0, requires, defaultFile, locked } = settings;
+    const { preferred = 0, requires, defaultFile } = settings;
     assert(options[preferred], 'Missing default for ' + name);
     const comparison = intro && options.map(([label, note]) => label + ' - ' + note).join('\n');
     const plugins = options.map(([label, note, changes, vanilla], j) => {
       const selected = j === preferred;
-      const suffix = (selected && !requires && !defaultFile && !locked ? ' (recommended)' : '') +
+      const suffix = (selected && !requires && !defaultFile ? ' (recommended)' : '') +
         (vanilla ? ' (vanilla)' : '');
       const description = intro ? intro + '\n\n' + comparison : note;
       const type = selected ? 'Recommended' : 'Optional';
@@ -380,7 +387,7 @@ function build(project, stage, output, id, version) {
         '<dependencyType><defaultType name="' + fallback + '"/><patterns><pattern><dependencies operator="And">' +
         '<fileDependency file="' + escapeXml(dependency) + '" state="Active"/></dependencies>' +
         '<type name="' + active + '"/></pattern></patterns></dependencyType>' :
-        '<type name="' + (locked ? (selected ? 'Required' : 'NotUsable') : type) + '"/>';
+        '<type name="' + type + '"/>';
       return '<plugin name="' + escapeXml(label + suffix) + '"><description>' + escapeXml(description) + '</description>' +
         '<image path="' + cover + '"/>' +
         '<conditionFlags><flag name="choice' + i + '">option' + j + '</flag></conditionFlags>' +
@@ -391,11 +398,11 @@ function build(project, stage, output, id, version) {
         flags.set(key + '=' + value, '<flagDependency flag="choice' + i + '" value="option' + j + '"/>');
     });
     rows = rows.flatMap(row => when && row.changes[when[0]] !== when[1] ? [row] :
-      options.flatMap(([, , changes], j) => locked && j !== preferred ? [] : [{
+      options.map(([, , changes], j) => ({
       conditions: row.conditions + '<flagDependency flag="choice' + i + '" value="option' + j + '"/>',
       changes: { ...row.changes, ...changes },
       defaults: row.defaults && j === preferred,
-    }]));
+    })));
     return '<group name="' + escapeXml(name) + '" type="SelectExactlyOne"><plugins order="Explicit">' +
       plugins.join('\n') + '</plugins></group>';
   }
@@ -412,14 +419,14 @@ function build(project, stage, output, id, version) {
     return '<installStep name="' + escapeXml(page) + '">' + visible + '<optionalFileGroups order="Explicit">' +
       retained.map(group => groupXml(group, when)).join('\n') + '</optionalFileGroups></installStep>';
   });
-  const patterns = rows.map(({ conditions, changes, defaults }, i) => {
+  const patterns = nextFlag ? rows.map(({ conditions, changes, defaults }, i) => {
     const settings = configure(template, changes);
     if (defaults) assert.equal(settings, template, 'Recommended settings must match source defaults');
     const source = settings === template ? ini : 'fomod\\Options\\' + i + '.ini';
     if (source !== ini) fs.writeFileSync(path.join(output, 'fomod', 'Options', i + '.ini'), settings);
     return '<pattern><dependencies operator="And">' + conditions + '</dependencies><files>' +
       file(source, ini) + '</files></pattern>';
-  });
+  }) : [];
   const required = assets ? contents.filter(f => f !== ini && fs.statSync(path.join(stage, f)).isFile())
     .map(f => f.replaceAll(path.sep, '\\')) : [asi];
   if (config?.assets) {
@@ -432,7 +439,7 @@ function build(project, stage, output, id, version) {
       .map(name => 'PanauRadio\\Theme\\Default\\' + name));
   }
   if (manifest) required.push(manifest);
-  if (!steps.length) required.push(ini);
+  if (!patterns.length) required.push(ini);
   const dependencies = new Set(config?.files ?? []);
   // Runtime dependencies can be installed in the same batch, before any files are deployed.
   if (manifest || config?.framework)
@@ -442,8 +449,8 @@ function build(project, stage, output, id, version) {
       '<fileDependency file="' + escapeXml(name) + '" state="Active"/>').join('') + '</moduleDependencies>\n' : '';
   writePackage(output, title, requirements +
     '<requiredInstallFiles>' + required.map(name => file(name)).join('') + '</requiredInstallFiles>\n' +
-    (steps.length ? '<installSteps order="Explicit">' + steps.join('\n') + '</installSteps>\n' +
-    '<conditionalFileInstalls><patterns>' + patterns.join('\n') + '</patterns></conditionalFileInstalls>' : ''),
+    (steps.length ? '<installSteps order="Explicit">' + steps.join('\n') + '</installSteps>\n' : '') +
+    (patterns.length ? '<conditionalFileInstalls><patterns>' + patterns.join('\n') + '</patterns></conditionalFileInstalls>' : ''),
     info, cover);
   console.log(title + ': ' + rows.length + ' combinations');
 }
