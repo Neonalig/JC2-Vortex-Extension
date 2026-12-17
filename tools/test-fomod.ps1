@@ -75,23 +75,30 @@ try {
         $logging = if ($preview) { '1' } else { '0' }
         $logFlags = @{}
         $logGroups = $xml.SelectNodes('//group[@name="Diagnostic Logging"]')
-        $expectedLogGroups = if ($preview) { 0 } else { 1 }
-        if ($logGroups.Count -ne $expectedLogGroups) { throw "Expected $expectedLogGroups Diagnostic Logging groups" }
+        if ($logGroups.Count -ne 1) { throw 'Expected one Diagnostic Logging group' }
         foreach ($option in $xml.SelectNodes('//group[@name="Diagnostic Logging"]/plugins/plugin')) {
-            if ($option.name -match '\(vanilla\)') { throw 'Diagnostic Logging is a mod setting' }
+            if ($option.name -match '\((vanilla|recommended)\)') { throw 'Diagnostic Logging is a mod setting' }
             $flag = $option.SelectSingleNode('conditionFlags/flag')
             $logFlagName = $flag.GetAttribute('name')
             $logFlags[$flag.InnerText] = switch -Regex ($option.name) {
                 '^Errors Only$' { 'Errors' }
-                '^Verbose$' { '1' }
-                '^Off(?: |$)' { '0' }
                 '^Enabled(?: \(|$)' { '1' }
                 '^Disabled(?: \(|$)' { '0' }
                 default { throw "Unexpected logging choice $($option.name)" }
             }
         }
-        if (!$preview -and ($logFlags.Count -ne (2 + [int]$framework) -or '0' -notin $logFlags.Values -or '1' -notin $logFlags.Values)) {
-            throw 'Expected logging on and off choices'
+        if ($preview) {
+            if ($logFlags.Count -ne 2 -or
+                !$logGroups[0].SelectSingleNode('plugins/plugin[@name="Enabled"]/typeDescriptor/type[@name="Required"]') -or
+                !$logGroups[0].SelectSingleNode('plugins/plugin[@name="Disabled"]/typeDescriptor/type[@name="NotUsable"]')) {
+                throw 'Expected both logging options to be visible and locked in preview builds'
+            }
+        } else {
+            $withoutMarker = $logGroups[0].SelectSingleNode('plugins/plugin[typeDescriptor/dependencyType/defaultType/@name="Recommended"]')
+            $withMarker = $logGroups[0].SelectSingleNode('plugins/plugin[typeDescriptor/dependencyType/patterns/pattern[type/@name="Recommended" and dependencies/fileDependency/@file="JC2-Diagnostics-On.txt"]]')
+            if ($logFlags.Count -ne (2 + [int]$framework) -or $withoutMarker.name -ne 'Disabled' -or $withMarker.name -ne 'Enabled') {
+                throw 'Expected Disabled by default and Enabled with the diagnostics marker'
+            }
         }
         $iniLogging = @{}
         foreach ($entry in $zip.Entries | Where-Object FullName -Like '*.ini') {
@@ -144,7 +151,12 @@ try {
     $branches = @{}
     foreach ($group in $groups) {
         $options = $group.SelectNodes('plugins/plugin')
-        $default = $group.SelectNodes('plugins/plugin[typeDescriptor/type/@name="Recommended"]')
+        $defaultType = 'typeDescriptor/type[@name="Recommended" or @name="Required"]'
+        if ($group.SelectSingleNode('plugins/plugin/typeDescriptor/dependencyType')) {
+            $defaultType = if ($group.name -eq 'Diagnostic Logging') { 'typeDescriptor/dependencyType/defaultType[@name="Recommended"]' }
+                           else { 'typeDescriptor/dependencyType/patterns/pattern/type[@name="Recommended"]' }
+        }
+        $default = $group.SelectNodes("plugins/plugin[$defaultType]")
         if ($group.type -ne 'SelectExactlyOne' -or $default.Count -ne 1) {
             throw "Expected one default for $($group.name)"
         }
@@ -170,9 +182,11 @@ try {
                 }
             }
         }
-        $flags = $group.SelectNodes('plugins/plugin/conditionFlags/flag')
+        $flags = $group.SelectNodes('plugins/plugin[not(typeDescriptor/type/@name="NotUsable")]/conditionFlags/flag')
         $key = $flags[0].GetAttribute('name')
-        if ($choices.ContainsKey($key) -or $flags.Count -ne $options.Count) { throw "Invalid group $key" }
+        if ($choices.ContainsKey($key) -or $group.SelectNodes('plugins/plugin/conditionFlags/flag').Count -ne $options.Count) {
+            throw "Invalid group $key"
+        }
         $choices[$key] = @($flags | ForEach-Object { $_.InnerText })
         $defaults[$key] = $default[0].SelectSingleNode('conditionFlags/flag').InnerText
     }

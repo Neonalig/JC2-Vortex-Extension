@@ -1,24 +1,39 @@
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert/strict');
+const { diagnosticsMarker } = require('../fomod-dependencies');
+const { escapeXml, writePackage, file } = require('../fomod-package');
 
 const { metadata } = require('./metadata');
 
-function toggle(name, key, on, off, vanilla = false, recommended = true) {
+function toggle(name, key, on, off, vanilla = false, preferred = true, requires) {
   const choice = enabled => [
     enabled ? 'Enabled' : 'Disabled', enabled ? on : off,
     { [key]: enabled ? '1' : '0' }, enabled === vanilla,
   ];
-  return [name, [choice(recommended), choice(!recommended)]];
+  return [name, [choice(true), choice(false)], undefined, {
+    preferred: preferred ? 0 : 1, ...(requires && { requires }),
+  }];
+}
+
+function musicDucking(name, key, preferred) {
+  const choices = [
+    ['None', 'Keep the station and score at full volume.'],
+    ['Duck Radio', 'Fade out the station while the score plays.'],
+    ['Duck Music', 'Lower the score to 20% while the station plays.'],
+  ];
+  return [name, choices.map((choice, mode) => [
+    ...choice, { [key]: String(mode) },
+  ]), 'Choose how the station mixes with this game music.', { preferred }];
 }
 
 const mods = {
   'Grapple Aim Assist': {
     Grapple: [
-      ['Grapple Range', [1, 2, 3, 5, 10].map(n => [
+      ['Grapple Range', [1, 1.5, 2, 3, 5, 10].map(n => [
         n + 'x', n === 1 ? 'Keep the normal grapple range.' : 'Extend grapple range to ' + n + ' times normal.',
         { RangeMultiplier: String(n) }, n === 1,
-      ]), 'Sets the maximum distance for a grapple.'],
+      ]), 'Sets the maximum distance for a grapple.', { preferred: 1 }],
       toggle('Click on Miss', 'ClickOnMiss', 'Click without deploying the hook when there is no target.',
         'Fire the hook even when there is no target.'),
       toggle('Step Over', 'StepOver', 'Hold Move Forward on a wall to jump over a clear ledge.',
@@ -49,16 +64,20 @@ const mods = {
         'Hold Retract Tether (B by default) to pull two anchors together. A tether can snap if you keep pulling against an obstacle.',
         'Keep the tether at its original length. Statues tug on attachment.'),
       ['Retraction Speed', [
-        ['12 m/s', 'Pull at a moderate speed for moving props and vehicles.', { RetractionSpeed: '12.0' }],
         ['6 m/s', 'Halve the pull speed for precise positioning.', { RetractionSpeed: '6.0' }],
+        ['12 m/s', 'Pull at a moderate speed for moving props and vehicles.', { RetractionSpeed: '12.0' }],
         ['18 m/s', 'Close long gaps faster with less time to stop the pull.', { RetractionSpeed: '18.0' }],
-      ], 'Sets the maximum speed while holding Retract Tether.'],
+      ], 'Sets the maximum speed while holding Retract Tether.', { preferred: 1 }],
       toggle('Initial Tug', 'InitialTug',
         'Tug props, vehicles and other destructibles on attachment. Statues have a separate setting.',
         'Skip the initial pull. You can still retract manually. Statues have a separate setting.', true),
       toggle('Cancel Reel', 'CancelReel',
         'Press Crouch (Left Ctrl by default) to cancel a grapple reel.',
         'Disable the Cancel Reel action and prompt added by Independent Tether.', false),
+    ],
+    'Reel Weapons': [
+      toggle('Reel Weapons', 'ReelWeapons',
+        'Switch weapons with the stock weapon selector while reeling.', 'Keep the stock slot controls.'),
     ],
     'Statue Tethers': {
       when: ['Retraction', '1'],
@@ -73,7 +92,7 @@ const mods = {
   'Parachute Momentum Fix': {
     Parachute: [
       toggle('Air Brake', 'AirBrake',
-        'Hold Crouch (Left Ctrl by default) to slow down in free glide.',
+        'Hold Crouch (Left Ctrl by default) to slow down and cut the chute in free glide.',
         'Keep the stock glide controls.'),
       ['Launch Momentum', [
         ['Glide Carry', 'Keep forward speed between physics updates for a smoother glide.', { Mode: 'GlideCarry' }],
@@ -95,7 +114,7 @@ const mods = {
     Wingsuit: [
       toggle('Impact Voice', 'ImpactVoice',
         'Play a grunt on extra impact damage. Requires Asset Composition 0.7.8 or later.',
-        'Keep only the original reactions.'),
+        'Keep only the original reactions.', false, true, 'JC2AssetComposition.asi'),
       toggle('Wingsuit Booster', 'WingsuitBooster.Enabled',
         'Hold Deploy Wingsuit to launch. Boost in flight with limited thrust that recharges.',
         'Glide with standard wingsuit flight.', false, false),
@@ -114,28 +133,28 @@ const mods = {
       when: ['SpeedBasedEntry', '1'],
       groups: [
         ['Entry Speed', [
-          ['10 m/s', 'Use the JC3 downward speed threshold.', { EntrySpeed: '10' }],
           ['8 m/s', 'Allow slower falls.', { EntrySpeed: '8' }],
+          ['10 m/s', 'Use the JC3 downward speed threshold.', { EntrySpeed: '10' }],
           ['12 m/s', 'Wait for a little more speed.', { EntrySpeed: '12' }],
           ['16 m/s', 'Require a faster fall.', { EntrySpeed: '16' }],
           ['20 m/s', 'Require the fastest fall.', { EntrySpeed: '20' }],
-        ], 'Minimum downward speed.'],
+        ], 'Minimum downward speed.', { preferred: 1 }],
         ['Upright Time', [
-          ['1 second', 'Use the JC3 timer.', { MinimumTimeMs: '1000' }],
           ['0.35 seconds', 'Check speed sooner.', { MinimumTimeMs: '350' }],
+          ['1 second', 'Use the JC3 timer.', { MinimumTimeMs: '1000' }],
           ['1.5 seconds', 'Stay upright longer.', { MinimumTimeMs: '1500' }],
-        ], 'Minimum time before checking speed.'],
+        ], 'Minimum time before checking speed.', { preferred: 1 }],
         ['Time to Impact', [
+          ['Disabled', 'Skip the impact prediction.', { ImpactTime: '0' }],
           ['1 second', 'Include the JC3 fast fall range.', { ImpactTime: '1' }],
           ['4.5 seconds', 'Use the JC3 freefall threshold.', { ImpactTime: '4.5' }],
           ['6 seconds', 'Reserve freefall for very high drops.', { ImpactTime: '6' }],
-          ['Disabled', 'Skip the impact prediction.', { ImpactTime: '0' }],
-        ], 'Estimated time remaining before landing.'],
+        ], 'Estimated time remaining before landing.', { preferred: 1 }],
         ['Minimum Drop', [
-          ['4 metres', 'Keep the extra JC2 drop guard.', { MinimumDrop: '4' }],
           ['Disabled', 'Skip the minimum drop check.', { MinimumDrop: '0' }],
+          ['4 metres', 'Keep the extra JC2 drop guard.', { MinimumDrop: '4' }],
           ['8 metres', 'Require a longer vertical drop.', { MinimumDrop: '8' }],
-        ], 'Distance fallen from the highest point of the drop.'],
+        ], 'Distance fallen from the highest point of the drop.', { preferred: 1 }],
       ],
     },
   },
@@ -163,43 +182,52 @@ const mods = {
       toggle('Steady Reel Camera', 'SteadyReelCamera',
         'Keep the camera horizon steady as the grapple reels Rico in.',
         'Use the stock grapple reel camera.'),
+      toggle('Settlement Percent', 'SettlementPercent',
+        'Round down incomplete settlement progress, with a minimum of 1% after the first objective.',
+        'Use the original completion display.'),
     ],
   },
   'Asset Composition': {},
   'Panau Map Tools': {
-    Map: [
+    'Map Markers': [
       toggle('Fog of War', 'FogOfWar', 'Reveal remaining targets above 50% location completion. Full brightness at 85%. Includes Closer Zoom.',
-        'Reveal remaining targets at any discovered location when zoomed in. Choose the zoom limit on the next page.'),
-      toggle('Show SAMs', 'ShowSAMs', 'Mark SAM sites with purple dots.', 'Hide SAM sites.', false, false),
+        'Reveal remaining targets at any discovered location when zoomed in. Set the limit on the Zoom Limit page.'),
+      toggle('Show SAMs', 'ShowSAMs', 'Mark SAM sites with purple dots.', 'Hide SAM sites.'),
       toggle('Radar Dots', 'RadarDots', 'Show nearby map dots on the radar. Requires Asset Composition 0.7.15 or later.',
-        'Keep dots on the PDA and beacon maps only.', false, false),
+        'Keep dots on the PDA and beacon maps only.'),
       ['Faction Items', [
-        ['Nearest Settlement Discovered', 'Reveal each item when you discover the nearest settlement.', { FactionItems: '1' }],
         ['Never', 'Hide faction items.', { FactionItems: '0' }, true],
+        ['Discovered', 'Reveal items when you discover their nearest settlement.', { FactionItems: '1' }],
+        ['With Settlement Targets', 'Fade items with nearby resources and destructibles.', { FactionItems: '3' }],
+        ['100% Completion', 'Reveal items when their nearest settlement is fully complete.', { FactionItems: '4' }],
         ['Always', 'Show items even in undiscovered areas.', { FactionItems: '2' }],
-      ], 'Green dots mark uncollected black boxes, drug drops and skulls.'],
+      ], 'Green dots mark uncollected black boxes, drug drops and skulls.', { preferred: 3 }],
+    ],
+    'Map Zoom': [
       ['Shrink Icons', [
-        ['Player', 'Shrink only the player arrow.', { ShrinkIcons: '1' }],
         ['None', 'Keep all icons at their original size.', { ShrinkIcons: '0' }, true],
+        ['Player', 'Shrink only the player arrow.', { ShrinkIcons: '1' }],
         ['Everything', 'Shrink the player arrow, map icons, waypoints and dots.', { ShrinkIcons: '2' }],
-      ], 'Shrink icons to 70% of their on-screen size as you zoom past the original limit.'],
+      ], 'Shrink icons to 70% of their on-screen size as you zoom past the original limit.', { preferred: 2 }],
       toggle('Cursor Zoom', 'CursorZoom', 'Zoom towards the mouse pointer with the wheel.', 'Zoom around the map centre.'),
       toggle('Invert Wheel', 'InvertWheel', 'Reverse mouse wheel zoom.', 'Keep the original wheel direction.'),
-      toggle('Frame Rate Fix', 'FrameRateFix', 'Keep panning and zooming consistent across frame rates.',
-        'Use the original map timing.'),
-      toggle('Edge Pan', 'EdgePan', 'Pan at the screen edges.', 'Use the original map controls.'),
-      toggle('Drag Over Icons', 'DragOverIcons', 'Drag from an icon to pan. Click to open.', 'Open icons on mouse press.'),
     ],
     'Zoom Limit': {
       when: ['FogOfWar', '0'],
       groups: [toggle('Closer Zoom', 'CloserZoom', 'Zoom closer to the ground.', 'Keep the original zoom limit.')],
     },
+    'Map Controls': [
+      toggle('Frame Rate Fix', 'FrameRateFix', 'Keep panning and zooming consistent across frame rates.',
+        'Use the original map timing.'),
+      toggle('Edge Pan', 'EdgePan', 'Pan at the screen edges.', 'Use the original map controls.'),
+      toggle('Drag Over Icons', 'DragOverIcons', 'Drag from an icon to pan. Click to open.', 'Open icons on mouse press.'),
+      toggle('Precise Hover', 'PreciseHover', 'Prefer the icon nearest the pointer when icons overlap.', 'Use the original icon selection.'),
+      toggle('Snap To Dots', 'SnapToDots', 'Snap GPS markers to nearby visible completion dots.', 'Place GPS markers at the pointer between map icons.', false, false),
+    ],
   },
   'Black Market Weapon Icons': {},
   'UI Tweaks': {
     Gameplay: [
-      toggle('Reel Buffer', 'ReelBuffer',
-        'Remember the last 1, 2 or 3 tap for up to 1.2 seconds during a reel.', 'Keep the stock slot controls.'),
       toggle('Quick Aim', 'QuickAim',
         'Tap Fine Aim to draw and aim with the last slot or pair.', 'Draw before entering fine aim.'),
     ],
@@ -212,18 +240,24 @@ const mods = {
   'Vehicle Camera Modes': {},
   'Panau Radio': {
     Radio: [
+      toggle('Portable Radio', 'PortableRadio',
+        'Listen on foot, in the air and in vehicles. Keep the same station when switching.',
+        'Use the radio only in vehicles, with vehicle station memory.', false, false),
       toggle('Live Radio', 'LiveRadio',
         'Join broadcasts in progress. Stations keep playing while you are away.',
         'Start a new song or announcement when changing stations.', null),
-      toggle('Radio Ducking', 'DuckRadio',
-        'Fade out the station during game music and lower it during mission dialogue.',
-        'Keep the station at full volume during music and dialogue.', null),
-      ['Remember on Hijack', [
-        ['Same Vehicle Type', 'Recall the last setting for this type of vehicle.', { RememberHijack: '2' }],
-        ['Same Model', 'Recall the last setting for this model.', { RememberHijack: '1' }],
-        ['Always', 'Recall the last setting from any vehicle.', { RememberHijack: '3' }],
-        ['Never', 'Use the random station chance on every hijack.', { RememberHijack: '0' }],
-      ], 'Remember the station or Radio Off. With no match, the radio has a 35% chance to start on a random station.'],
+      musicDucking('Ambient Music', 'AmbientDuck', 2),
+      musicDucking('Caution Music', 'CautionDuck', 2),
+      musicDucking('Combat Music', 'CombatDuck', 1),
+      toggle('Dialogue Ducking', 'DuckDialogue',
+        'Lower the station to 20% during mission dialogue.',
+        'Keep the station at full volume during mission dialogue.', null),
+      ['Remember Station', [
+        ['Never', 'Start without a saved station.', { RememberVehicle: '0' }],
+        ['Same Model', 'Recall the last setting for this model.', { RememberVehicle: '1' }],
+        ['Same Vehicle Type', 'Recall the last setting for this type of vehicle.', { RememberVehicle: '2' }],
+        ['Always', 'Recall the last setting from any vehicle.', { RememberVehicle: '3' }],
+      ], 'Applies on any vehicle entry. With no saved setting, a hijack has a 35% chance to start on a random station.', { preferred: 2 }],
     ],
   },
 };
@@ -243,30 +277,20 @@ function configure(ini, changes) {
   return result;
 }
 
-function escapeXml(value) {
-  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+function diagnosticsOptions(preview, framework) {
+  const enabled = ['Enabled', 'Record diagnostic messages in the mod log.', { Logging: '1' }];
+  const disabled = ['Disabled', 'Disable diagnostic logging.', { Logging: '0' }];
+  if (preview) return ['Diagnostic Logging', [
+    ['Enabled', 'Preview builds always record diagnostic messages.', { Logging: '1' }],
+    ['Disabled', 'Available in release builds.', { Logging: '0' }],
+  ], undefined, { locked: true }];
+  if (!framework) return ['Diagnostic Logging', [disabled, enabled], undefined, { defaultFile: diagnosticsMarker }];
+  return ['Diagnostic Logging', [
+    disabled,
+    ['Errors Only', 'Report failed edits, faults and unexpected exits.', { Logging: 'Errors' }],
+    ['Enabled', 'Include startup, asset edits, bindings and fault details.', { Logging: '1' }],
+  ], 'Choose what to record in JC2AssetComposition.log.', { defaultFile: diagnosticsMarker }];
 }
-
-function writePackage(dir, name, body, info, cover) {
-  const folder = path.join(dir, 'fomod');
-  fs.mkdirSync(folder, { recursive: true });
-  const details = info ? [
-    '<Author>' + escapeXml(info.author) + '</Author>',
-    ...Object.entries(info.requires ?? {}).map(([name, range]) =>
-      '<Requires name="' + escapeXml(name) + '" versionMatch="' + escapeXml(range) + '"/>'),
-    '<Version>' + escapeXml(info.version) + '</Version>',
-    '<Description>' + escapeXml(info.description) + '</Description>',
-    '<Groups><element>' + escapeXml(info.category) + '</element></Groups>',
-  ] : [];
-  fs.writeFileSync(path.join(folder, 'info.xml'),
-    ['<fomod>', '<Name>' + escapeXml(name) + '</Name>', ...details, '</fomod>'].join('\n'));
-  fs.writeFileSync(path.join(folder, 'ModuleConfig.xml'),
-    '<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig5.0.xsd">\n' +
-    '<moduleName>' + escapeXml(name) + '</moduleName>\n' +
-    (cover ? '<moduleImage path="' + cover + '" showImage="true" showFade="false"/>\n' : '') + body + '\n</config>');
-}
-
-const file = (src, dest = src) => '<file source="' + src + '" destination="' + dest + '"/>';
 
 function frameworkOptions(preview, ini) {
   const groups = [
@@ -275,18 +299,14 @@ function frameworkOptions(preview, ini) {
       ['Diagnostics Only', 'Skip asset edits and profile changes. Native plugins remain active.', { DiagnosticsOnly: '1' }],
     ]],
   ];
-  if (!preview) groups.push(['Diagnostic Logging', [
-    ['Off', 'Do not write a framework log.', { Logging: '0' }],
-    ['Errors Only', 'Report failed edits, faults and unexpected exits.', { Logging: 'Errors' }],
-    ['Verbose', 'Include startup, asset edits, bindings and fault details.', { Logging: '1' }],
-  ], 'Choose what to record in JC2AssetComposition.log.']);
+  groups.push(diagnosticsOptions(preview, true));
   groups.push(['Frame Profiler', [
     ['Off', 'Disable the profiler hotkey.', { Profiler: '0' }],
     ['Enable Hotkey', 'Press F10 in game to start or stop a capture. Save short sessions to JC2AssetComposition/Profiles.', { Profiler: '1' }],
   ]]);
   if (/^StagedStartup=/m.test(ini)) groups.push(['Gameplay Startup', [
     ['Normal', 'Start gameplay mods together when the local player is ready.', { StagedStartup: '0' }],
-    ['Staged', 'Start workers first, then one gameplay installer every four seconds. Use Verbose logging to diagnose crashes loading saves.', { StagedStartup: '1' }],
+      ['Staged', 'Start workers first, then one gameplay installer every four seconds.', { StagedStartup: '1' }],
   ]]);
   if (/^StartupToasts=/m.test(ini)) groups.push(['Startup Toasts', [
     ['Off', 'Show only failures and timeouts.', { StartupToasts: '0' }],
@@ -339,47 +359,62 @@ function build(project, stage, output, id, version) {
   if (contents.includes('INSTALL.md')) {
     fs.renameSync(path.join(output, 'INSTALL.md'), path.join(output, asi.replace(/\.asi$/, '-Install.md')));
   }
-  let rows = [{ conditions: '', changes: {} }];
+  let rows = [{ conditions: '', changes: {}, defaults: true }];
   let nextFlag = 0;
   const flags = new Map();
-  function groupXml([name, options, intro], when) {
+  function groupXml([name, options, intro, settings = {}], when) {
     const i = nextFlag++;
+    const { preferred = 0, requires, defaultFile, locked } = settings;
+    assert(options[preferred], 'Missing default for ' + name);
     const comparison = intro && options.map(([label, note]) => label + ' - ' + note).join('\n');
-    const plugins = options.map(([label, note, , vanilla], j) => {
-      const suffix = (j ? '' : ' (recommended)') + (vanilla ? ' (vanilla)' : '');
+    const plugins = options.map(([label, note, changes, vanilla], j) => {
+      const selected = j === preferred;
+      const suffix = (selected && !requires && !defaultFile && !locked ? ' (recommended)' : '') +
+        (vanilla ? ' (vanilla)' : '');
       const description = intro ? intro + '\n\n' + comparison : note;
+      const type = selected ? 'Recommended' : 'Optional';
+      const dependency = requires || defaultFile;
+      const fallback = requires ? (j === 0 ? 'NotUsable' : 'Required') : type;
+      const active = defaultFile ? (changes.Logging === '1' ? 'Recommended' : 'Optional') : type;
+      const descriptor = dependency ?
+        '<dependencyType><defaultType name="' + fallback + '"/><patterns><pattern><dependencies operator="And">' +
+        '<fileDependency file="' + escapeXml(dependency) + '" state="Active"/></dependencies>' +
+        '<type name="' + active + '"/></pattern></patterns></dependencyType>' :
+        '<type name="' + (locked ? (selected ? 'Required' : 'NotUsable') : type) + '"/>';
       return '<plugin name="' + escapeXml(label + suffix) + '"><description>' + escapeXml(description) + '</description>' +
         '<image path="' + cover + '"/>' +
         '<conditionFlags><flag name="choice' + i + '">option' + j + '</flag></conditionFlags>' +
-        '<typeDescriptor><type name="' + (j ? 'Optional' : 'Recommended') + '"/></typeDescriptor>' + '</plugin>';
+        '<typeDescriptor>' + descriptor + '</typeDescriptor></plugin>';
     });
     options.forEach(([, , changes], j) => {
       for (const [key, value] of Object.entries(changes))
         flags.set(key + '=' + value, '<flagDependency flag="choice' + i + '" value="option' + j + '"/>');
     });
     rows = rows.flatMap(row => when && row.changes[when[0]] !== when[1] ? [row] :
-      options.map(([, , changes], j) => ({
+      options.flatMap(([, , changes], j) => locked && j !== preferred ? [] : [{
       conditions: row.conditions + '<flagDependency flag="choice' + i + '" value="option' + j + '"/>',
       changes: { ...row.changes, ...changes },
-    })));
+      defaults: row.defaults && j === preferred,
+    }]));
     return '<group name="' + escapeXml(name) + '" type="SelectExactlyOne"><plugins order="Explicit">' +
       plugins.join('\n') + '</plugins></group>';
   }
-  const diagnostics = toggle('Diagnostic Logging', 'Logging',
-    'Record diagnostic messages in the mod log.', 'Disable diagnostic logging.', null, logging);
   const options = custom ? config.pages : mods[project];
-  const pages = project === 'Asset Composition' ? frameworkOptions(preview, template) : preview ? options : { ...options, Diagnostics: [diagnostics] };
-  const steps = Object.entries(pages).map(([page, spec]) => {
+  const pages = project === 'Asset Composition' ? frameworkOptions(preview, template) :
+    { ...options, Diagnostics: [diagnosticsOptions(preview, false)] };
+  const steps = Object.entries(pages).flatMap(([page, spec]) => {
     const { when, groups } = Array.isArray(spec) ? { groups: spec } : spec;
+    const retained = groups.filter(([label]) => label !== 'Enable Mod');
+    if (!retained.length) return [];
     const dependency = when && flags.get(when.join('='));
     assert(!when || dependency, 'Unknown condition for ' + page);
     const visible = when ? '<visible operator="And">' + dependency + '</visible>' : '';
     return '<installStep name="' + escapeXml(page) + '">' + visible + '<optionalFileGroups order="Explicit">' +
-      groups.map(group => groupXml(group, when)).join('\n') + '</optionalFileGroups></installStep>';
+      retained.map(group => groupXml(group, when)).join('\n') + '</optionalFileGroups></installStep>';
   });
-  const patterns = rows.map(({ conditions, changes }, i) => {
+  const patterns = rows.map(({ conditions, changes, defaults }, i) => {
     const settings = configure(template, changes);
-    if (!i) assert.equal(settings, template, 'Recommended settings must match source defaults');
+    if (defaults) assert.equal(settings, template, 'Recommended settings must match source defaults');
     const source = settings === template ? ini : 'fomod\\Options\\' + i + '.ini';
     if (source !== ini) fs.writeFileSync(path.join(output, 'fomod', 'Options', i + '.ini'), settings);
     return '<pattern><dependencies operator="And">' + conditions + '</dependencies><files>' +
