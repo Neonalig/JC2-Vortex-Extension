@@ -123,7 +123,7 @@ async function selectContributions(root, mod) {
 
 async function manifestAssets(root, folder, mod) {
   const items = await selectContributions(root, mod);
-  if (!Array.isArray(items) || !items.length) throw new Error('Invalid contributions');
+  if (!Array.isArray(items) || (!items.length && mod.settings === undefined)) throw new Error('Invalid contributions');
   const assets = [];
   for (const { asset, schema, operations } of items) {
     if (typeof asset !== 'string' || !asset || !/^[a-z0-9_.\/-]+$/.test(asset) ||

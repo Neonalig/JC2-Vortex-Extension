@@ -90,10 +90,13 @@ try {
         }
         if ($preview) {
             $choices = $logGroups[0].SelectNodes('plugins/plugin')
-            if ($logGroups[0].type -ne 'SelectAny' -or $choices.Count -ne 2 -or
-                !$logGroups[0].SelectSingleNode('plugins/plugin[@name="Enabled"]/typeDescriptor/type[@name="NotUsable"]') -or
-                !$logGroups[0].SelectSingleNode('plugins/plugin[@name="Disabled"]/typeDescriptor/type[@name="NotUsable"]') -or
-                $logGroups[0].SelectSingleNode('plugins/plugin/conditionFlags')) {
+            $unavailable = $logGroups[0].ParentNode.SelectSingleNode('group[@name="Release Option"]')
+            if ($logGroups[0].type -ne 'SelectAll' -or $choices.Count -ne 1 -or
+                !$logGroups[0].SelectSingleNode('plugins/plugin[@name="Enabled"]/typeDescriptor/type[@name="Required"]') -or
+                $unavailable.type -ne 'SelectAny' -or $unavailable.SelectNodes('plugins/plugin').Count -ne 1 -or
+                !$unavailable.SelectSingleNode('plugins/plugin[@name="Disabled"]/typeDescriptor/type[@name="NotUsable"]') -or
+                $logGroups[0].SelectSingleNode('plugins/plugin/conditionFlags') -or
+                $unavailable.SelectSingleNode('plugins/plugin/conditionFlags')) {
                 throw 'Expected both logging options to be visible and locked in preview builds'
             }
         } else {
@@ -103,6 +106,16 @@ try {
                 throw 'Expected Disabled by default and Enabled with the diagnostics marker'
             }
         }
+        $directInis = @{}
+        foreach ($file in $xml.SelectNodes('//plugin/files/file')) {
+            $source = $file.source.Replace('\','/')
+            if ($file.destination -notmatch '^JC2PanauMapTools\\(FastTravel|RooftopMarkers)\.ini$' -or
+                $source -notmatch ('^fomod/Options/' + $Matches[1] + '-[01]\.ini$')) {
+                throw "Unexpected per-option INI $source"
+            }
+            $key = [IO.Path]::GetFileNameWithoutExtension($file.destination.Replace('\','/'))
+            $directInis[$source] = "[Map]`n$key=$([int]$source.EndsWith('-1.ini'))`n"
+        }
         $iniLogging = @{}
         foreach ($entry in $zip.Entries | Where-Object FullName -Like '*.ini') {
             if ($entry.FullName -ne $manualIni -and $entry.FullName -notlike 'fomod/Options/*.ini') {
@@ -111,6 +124,10 @@ try {
             $reader = [IO.StreamReader]::new($entry.Open())
             try {
                 $contents = $reader.ReadToEnd()
+                if ($directInis.ContainsKey($entry.FullName)) {
+                    if ($contents -cne $directInis[$entry.FullName]) { throw "Invalid option INI $($entry.FullName)" }
+                    continue
+                }
                 if ($framework) {
                     $fields = ConvertFrom-StringData ($contents -replace '(?m)^(?:;|\[).*$', '')
                     if ($fields.Profiler -notin @('0', '1') -or $fields.ProfileKey -ne '10' -or
@@ -153,7 +170,7 @@ try {
     $visibility = @{}
     $branches = @{}
     foreach ($group in $groups) {
-        if ($Unified -and $preview -and $group.name -eq 'Diagnostic Logging') { continue }
+        if ($Unified -and $preview -and $group.name -in @('Diagnostic Logging', 'Release Option')) { continue }
         $options = $group.SelectNodes('plugins/plugin')
         $defaultType = 'typeDescriptor/type[@name="Recommended" or @name="Required"]'
         if ($group.SelectSingleNode('plugins/plugin/typeDescriptor/dependencyType')) {
@@ -187,6 +204,12 @@ try {
             }
         }
         $flags = $group.SelectNodes('plugins/plugin/conditionFlags/flag')
+        if (!$flags.Count -and $Unified -and $group.SelectNodes('plugins/plugin/files/file').Count -eq $options.Count) {
+            if (!$default[0].SelectSingleNode('files/file').source.EndsWith('-0.ini')) {
+                throw "Expected opt-in default for $($group.name)"
+            }
+            continue
+        }
         $key = $flags[0].GetAttribute('name')
         if ($choices.ContainsKey($key) -or $group.SelectNodes('plugins/plugin/conditionFlags/flag').Count -ne $options.Count) {
             throw "Invalid group $key"

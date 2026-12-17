@@ -183,8 +183,10 @@ const mods = {
         'Keep the camera horizon steady as the grapple reels Rico in.',
         'Use the stock grapple reel camera.'),
       toggle('Settlement Percent', 'SettlementPercent',
-        'Round down incomplete settlement progress, with a minimum of 1% after the first objective.',
+        'Round down so an incomplete settlement shows at most 99%. Collecting or destroying the first target shows at least 1%.',
         'Use the original completion display.'),
+      toggle('Startup Loading Fade', 'StartupLoadingFade',
+        'Clear skipped publisher logos and fully show the first loading hint.', 'Use the original startup fades.'),
     ],
   },
   'Asset Composition': {},
@@ -201,7 +203,7 @@ const mods = {
         ['With Settlement Targets', 'Fade items with nearby resources and destructibles.', { FactionItems: '3' }],
         ['100% Completion', 'Reveal items when their nearest settlement is fully complete.', { FactionItems: '4' }],
         ['Always', 'Show items even in undiscovered areas.', { FactionItems: '2' }],
-      ], 'Green dots mark uncollected black boxes, drug drops and skulls.', { preferred: 3 }],
+      ], 'Cyan dots mark uncollected black boxes, drug drops and skulls.', { preferred: 3 }],
     ],
     'Map Zoom': [
       ['Shrink Icons', [
@@ -223,6 +225,10 @@ const mods = {
       toggle('Drag Over Icons', 'DragOverIcons', 'Drag from an icon to pan. Click to open.', 'Open icons on mouse press.'),
       toggle('Precise Hover', 'PreciseHover', 'Prefer the icon nearest the pointer when icons overlap.', 'Use the original icon selection.'),
       toggle('Snap To Dots', 'SnapToDots', 'Snap GPS markers to nearby visible completion dots.', 'Place GPS markers at the pointer between map icons.', false, false),
+    ],
+    'Travel Options': [
+      mapOption('Fast Travel', 'FastTravel', 'Add Fast Travel to eligible settlement details.', 'Use the Black Market to extract.'),
+      mapOption('Rooftop Markers', 'RooftopMarkers', 'Place GPS markers on top of static scenery.', 'Use the original GPS marker height.'),
     ],
   },
   'Black Market Weapon Icons': {},
@@ -246,21 +252,36 @@ const mods = {
       toggle('Live Radio', 'LiveRadio',
         'Join broadcasts in progress. Stations keep playing while you are away.',
         'Start a new song or announcement when changing stations.', null),
+    ],
+    'Vehicle Radio': [
+      ['Remember Station', [
+        ['Never', 'Start without a saved station.', { RememberVehicle: '0' }],
+        ['Same Model', 'Recall the last setting for this model.', { RememberVehicle: '1' }],
+        ['Same Vehicle Type', 'Recall the last setting for this type of vehicle.', { RememberVehicle: '2' }],
+        ['Always', 'Recall the last setting from any vehicle.', { RememberVehicle: '3' }],
+      ], 'Applies to regular vehicle entry and hijacks set to Same as Normal.', { preferred: 3 }],
+      ['Hijack Radio', [
+        ['Radio Off', 'Start with the radio off in a hijacked vehicle.', { HijackRadio: '0' }],
+        ['Same as Normal', 'Use the normal Remember Station rule.', { HijackRadio: '1' }],
+        ['Random', 'Start on a random station 35% of the time. Otherwise start with the radio off.', { HijackRadio: '2' }],
+      ], 'Choose what plays when you hijack a vehicle in vehicle-only mode.', { preferred: 2 }],
+    ],
+    'Audio Mix': [
       musicDucking('Ambient Music', 'AmbientDuck', 2),
       musicDucking('Caution Music', 'CautionDuck', 2),
       musicDucking('Combat Music', 'CombatDuck', 1),
       toggle('Dialogue Ducking', 'DuckDialogue',
         'Lower the station to 20% during mission dialogue.',
         'Keep the station at full volume during mission dialogue.', null),
-      ['Remember Station', [
-        ['Never', 'Start without a saved station.', { RememberVehicle: '0' }],
-        ['Same Model', 'Recall the last setting for this model.', { RememberVehicle: '1' }],
-        ['Same Vehicle Type', 'Recall the last setting for this type of vehicle.', { RememberVehicle: '2' }],
-        ['Always', 'Recall the last setting from any vehicle.', { RememberVehicle: '3' }],
-      ], 'Applies on any vehicle entry. With no saved setting, a hijack has a 35% chance to start on a random station.', { preferred: 2 }],
     ],
   },
 };
+
+function mapOption(name, key, on, off) {
+  const group = toggle(name, key, on, off, false, false);
+  group[3].installIni = { section: 'Map', folder: 'JC2PanauMapTools' };
+  return group;
+}
 
 function configure(ini, changes) {
   const keys = new Set(Object.keys(changes));
@@ -277,13 +298,9 @@ function configure(ini, changes) {
   return result;
 }
 
-function diagnosticsOptions(preview, framework) {
+function diagnosticsOptions(framework) {
   const enabled = ['Enabled', 'Record diagnostic messages in the mod log.', { Logging: '1' }];
   const disabled = ['Disabled', 'Disable diagnostic logging.', { Logging: '0' }];
-  if (preview) return ['Diagnostic Logging', [
-    ['Enabled', 'Preview builds always record diagnostic messages.', { Logging: '1' }],
-    ['Disabled', 'Available in release builds.', { Logging: '0' }],
-  ], undefined, { locked: true }];
   if (!framework) return ['Diagnostic Logging', [disabled, enabled], undefined, { defaultFile: diagnosticsMarker }];
   return ['Diagnostic Logging', [
     disabled,
@@ -299,7 +316,8 @@ function frameworkOptions(preview, ini) {
       ['Diagnostics Only', 'Skip asset edits and profile changes. Native plugins remain active.', { DiagnosticsOnly: '1' }],
     ]],
   ];
-  groups.push(diagnosticsOptions(preview, true));
+  if (preview) groups.push(...previewDiagnostics());
+  else groups.push(diagnosticsOptions(true));
   groups.push(['Frame Profiler', [
     ['Off', 'Disable the profiler hotkey.', { Profiler: '0' }],
     ['Enable Hotkey', 'Press F10 in game to start or stop a capture. Save short sessions to JC2AssetComposition/Profiles.', { Profiler: '1' }],
@@ -320,6 +338,13 @@ function frameworkOptions(preview, ini) {
     ['Keep All', 'Uncapped. Repeated faults can fill the drive. Not recommended.', dumps('All')],
   ], 'Dumps include worker samples when available and may contain private data. Saved locally per session.']);
   return { Diagnostics: groups };
+}
+
+function previewDiagnostics() {
+  return [
+    ['Diagnostic Logging', [['Enabled', 'Preview builds always record diagnostic messages.']], undefined, { locked: 'SelectAll' }],
+    ['Release Option', [['Disabled', 'Available in release builds.']], undefined, { locked: 'SelectAny' }],
+  ];
 }
 
 function checkCover(file) {
@@ -345,7 +370,7 @@ function build(project, stage, output, id, version) {
   assert(ini, 'Missing root INI');
   const manifest = !assets && contents.find(f => f.endsWith('.jc2mod.json'));
   assert.equal(Boolean(manifest), custom ? Boolean(config.manifest) :
-    ['Independent Tether', 'Wingsuit', 'Panau Radio'].includes(project));
+    ['Independent Tether', 'Wingsuit', 'Panau Radio', 'Mesh Crash Fix'].includes(project));
   const coverPath = path.join(project, 'artwork', 'cover.png');
   checkCover(coverPath);
   const cover = 'fomod\\cover.png';
@@ -366,12 +391,13 @@ function build(project, stage, output, id, version) {
     if (settings.locked) {
       const entries = options.map(([label, note]) =>
         '<plugin name="' + escapeXml(label) + '"><description>' + escapeXml(note) + '</description>' +
-        '<image path="' + cover + '"/><typeDescriptor><type name="NotUsable"/></typeDescriptor></plugin>');
-      return '<group name="' + escapeXml(name) + '" type="SelectAny"><plugins order="Explicit">' +
+        '<image path="' + cover + '"/><typeDescriptor><type name="' +
+        (settings.locked === 'SelectAll' ? 'Required' : 'NotUsable') + '"/></typeDescriptor></plugin>');
+      return '<group name="' + escapeXml(name) + '" type="' + settings.locked + '"><plugins order="Explicit">' +
         entries.join('\n') + '</plugins></group>';
     }
-    const i = nextFlag++;
-    const { preferred = 0, requires, defaultFile } = settings;
+    const { preferred = 0, requires, defaultFile, installIni } = settings;
+    const i = installIni ? null : nextFlag++;
     assert(options[preferred], 'Missing default for ' + name);
     const comparison = intro && options.map(([label, note]) => label + ' - ' + note).join('\n');
     const plugins = options.map(([label, note, changes, vanilla], j) => {
@@ -388,11 +414,20 @@ function build(project, stage, output, id, version) {
         '<fileDependency file="' + escapeXml(dependency) + '" state="Active"/></dependencies>' +
         '<type name="' + active + '"/></pattern></patterns></dependencyType>' :
         '<type name="' + type + '"/>';
+      let selection = '<conditionFlags><flag name="choice' + i + '">option' + j + '</flag></conditionFlags>';
+      if (installIni) {
+        const [[key, value]] = Object.entries(changes);
+        const source = `fomod/Options/${key}-${value}.ini`;
+        fs.writeFileSync(path.join(output, source), `[${installIni.section}]\n${key}=${value}\n`);
+        selection = '<files>' + file(source.replaceAll('/', '\\'), `${installIni.folder}\\${key}.ini`) + '</files>';
+      }
       return '<plugin name="' + escapeXml(label + suffix) + '"><description>' + escapeXml(description) + '</description>' +
         '<image path="' + cover + '"/>' +
-        '<conditionFlags><flag name="choice' + i + '">option' + j + '</flag></conditionFlags>' +
+        selection +
         '<typeDescriptor>' + descriptor + '</typeDescriptor></plugin>';
     });
+    if (installIni) return '<group name="' + escapeXml(name) + '" type="SelectExactlyOne"><plugins order="Explicit">' +
+      plugins.join('\n') + '</plugins></group>';
     options.forEach(([, , changes], j) => {
       for (const [key, value] of Object.entries(changes))
         flags.set(key + '=' + value, '<flagDependency flag="choice' + i + '" value="option' + j + '"/>');
@@ -408,7 +443,7 @@ function build(project, stage, output, id, version) {
   }
   const options = custom ? config.pages : mods[project];
   const pages = project === 'Asset Composition' ? frameworkOptions(preview, template) :
-    { ...options, Diagnostics: [diagnosticsOptions(preview, false)] };
+    { ...options, Diagnostics: preview ? previewDiagnostics() : [diagnosticsOptions(false)] };
   const steps = Object.entries(pages).flatMap(([page, spec]) => {
     const { when, groups } = Array.isArray(spec) ? { groups: spec } : spec;
     const retained = groups.filter(([label]) => label !== 'Enable Mod');
