@@ -99,7 +99,7 @@ For a version requirement, add `"requires": { "Example Mod": ">=1.2.0", "Another
 <Requires name="Example Mod" versionMatch="&gt;=1.2.0"/>
 ```
 
-The JC2 extension turns these entries into Vortex `requires` rules after installation. Use the target's logical filename. Local FOMOD ZIPs use the name in `info.xml`. Vortex handles version matching. Manual installs have no Vortex version record. Use `"files": ["Example.asi"]` for an install-time file check. Reserve file checks for files the installer itself needs. A runtime mod requirement must work before deployment.
+The JC2 extension registers Vortex `requires` rules after the mod's first enabled deployment. Install local ZIPs together, enable them and deploy once. Use the target's logical filename. Local FOMOD ZIPs use the name in `info.xml`. Vortex handles version matching. Manual installs have no Vortex version record. Use `"files": ["Example.asi"]` for an install-time file check. Reserve file checks for files the installer itself needs. A runtime mod requirement must work before deployment.
 
 Any JC2 FOMOD can use standard XML `fileDependency` checks when JC2 is the active game in Vortex. Use a deployed file's path relative to `JustCause2.exe`. For ASIs in the game root, `scripts` or `plugins`, the ASI filename alone also works. Deploy dependency mods before opening the installer. Files in staging alone count as missing.
 

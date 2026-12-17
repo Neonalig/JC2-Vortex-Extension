@@ -254,12 +254,26 @@ function main(context) {
 
     api.events.on('did-install-mod', (gameId, archiveId, modId, info) => {
       if (gameId !== id || !modId || !Array.isArray(info?.jc2Requirements)) return;
-      for (const { logicalFileName, versionMatch } of info.jc2Requirements) {
-        api.store.dispatch(actions.addModRule(id, modId, {
-          type: 'requires', reference: { logicalFileName, versionMatch },
-        }));
-      }
+      // Vortex tries to download every unresolved rule on enable, even for local ZIPs.
+      api.store.dispatch(actions.setModAttribute(id, modId, 'jc2Requirements', info.jc2Requirements));
     });
+
+    function registerRequirements(profile) {
+      const mods = api.getState().persistent.mods?.[id] ?? {};
+      for (const [modId, mod] of Object.entries(mods)) {
+        const pending = mod.attributes?.jc2Requirements;
+        if (!profile.modState?.[modId]?.enabled || !Array.isArray(pending) || !pending.length) continue;
+        for (const { logicalFileName, versionMatch } of pending) {
+          if (mod.rules?.some(rule => rule.type === 'requires' &&
+              rule.reference?.logicalFileName === logicalFileName &&
+              rule.reference.versionMatch === versionMatch)) continue;
+          api.store.dispatch(actions.addModRule(id, modId, {
+            type: 'requires', reference: { logicalFileName, versionMatch },
+          }));
+        }
+        api.store.dispatch(actions.setModAttribute(id, modId, 'jc2Requirements', []));
+      }
+    }
 
     api.onAsync('will-install-mod', async (gameId, _archiveId, _modId, info) => {
       const root = location();
@@ -299,7 +313,9 @@ function main(context) {
     api.events.on('profile-did-change', refresh);
     for (const event of ['did-deploy', 'did-purge']) {
       api.onAsync(event, async profileId => {
-        if (selectors.profileById(api.getState(), profileId)?.gameId === id) {
+        const profile = selectors.profileById(api.getState(), profileId);
+        if (profile?.gameId === id) {
+          if (event === 'did-deploy') registerRequirements(profile);
           clearDependencies();
           await refreshDependencies();
           refresh();

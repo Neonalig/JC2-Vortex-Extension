@@ -837,10 +837,22 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     '<Requires name="Sky" versionMatch="1.2.0"/></fomod>');
   require('node:child_process').execFileSync('tar', ['-a', '-cf', download.localPath, 'wrapper'], { cwd: dir });
   const metadata = await extract({ download });
-  mods.example = { rules: [] };
+  mods.example = { attributes: {}, rules: [] };
   events['did-install-mod']('other', 'download', 'example', metadata);
   assert.deepEqual(mods.example.rules, []);
+  assert.deepEqual(mods.example.attributes, {});
   events['did-install-mod'](game.id, 'download', 'example', metadata);
+  assert.deepEqual(mods.example.rules, []);
+  await hooks['did-deploy'](profile.id);
+  assert.deepEqual(mods.example.rules, []);
+  profile.modState.example = { enabled: true };
+  await hooks['did-purge'](profile.id);
+  assert.deepEqual(mods.example.rules, []);
+  await hooks['did-deploy'](profile.id);
+  events['did-install-mod'](game.id, 'download', 'example', metadata);
+  await hooks['did-deploy'](profile.id);
+  assert.deepEqual(mods.example.attributes.jc2Requirements, []);
+  delete profile.modState.example;
   assert.deepEqual(mods.example.rules, [
     { type: 'requires', reference: { logicalFileName: 'Music & Talk', versionMatch: '>=3.5.0' } },
     { type: 'requires', reference: { logicalFileName: 'Sky', versionMatch: '1.2.0' } },
@@ -866,7 +878,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     assert.equal((await installer[2]([config, 'Options/1.ini', 'mod.asi'], 'justcause2')).supported, false);
   }
   assert.equal((await installer[3](['mod/test.dds'])).instructions[0].destination, 'dropzone\\test.dds');
-  assert.equal(triggered, 2);
+  assert.equal(triggered, 6);
   choice = 'Cancel';
   await events['gamemode-activated']('justcause2');
   assert.deepEqual(buttons, ['Cancel', 'Create DXVK Mod']);
@@ -874,9 +886,9 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   choice = 'Close';
   await events['gamemode-activated']('justcause2');
   await hooks['did-deploy']('other');
-  assert.equal(triggered, 5);
+  assert.equal(triggered, 9);
   await hooks['did-deploy'](profile.id);
-  assert.equal(triggered, 6);
+  assert.equal(triggered, 10);
   const large = { ...download, state: 'finished', localPath: 'Large installer.zip' };
   await fs.writeFile(path.join(folder, 'ModuleConfig.xml'),
     '<config>' + ' '.repeat(200000) + '<moduleImage path="fomod\\cover.jpg"/><conditionalFileInstalls>' +
