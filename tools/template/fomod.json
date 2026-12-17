@@ -1,5 +1,4 @@
 {
-  "framework": true,
   "requires": { "JC2 Asset Composition": ">=0.7.15" },
   "category": "",
   "description": "",

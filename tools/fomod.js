@@ -313,7 +313,7 @@ function build(project, stage, output, id, version) {
   const custom = !Object.hasOwn(mods, project);
   const config = custom ? JSON.parse(fs.readFileSync(path.join(project, 'fomod.json'), 'utf8')) : null;
   const info = custom ? { name: project, version, author: require('../info.json').author,
-    category: config.category, description: config.description, requires: config.requires, framework: config.framework } : metadata(id, version);
+    category: config.category, description: config.description, requires: config.requires } : metadata(id, version);
   assert(info.category && info.description, 'Missing FOMOD metadata');
   const title = info.name;
   const preview = version.endsWith('-preview');
@@ -399,10 +399,9 @@ function build(project, stage, output, id, version) {
   if (manifest) required.push(manifest);
   if (!steps.length) required.push(ini);
   const dependencies = new Set(config?.files ?? []);
-  if (manifest || info.framework) {
-    dependencies.add('JC2AssetComposition.asi');
-    dependencies.add('JC2AssetComposition\\compose.enabled');
-  }
+  // Runtime dependencies can be installed in the same batch, before any files are deployed.
+  if (manifest || config?.framework)
+    info.requires = { 'JC2 Asset Composition': '*', ...info.requires };
   const requirements = dependencies.size ? '<moduleDependencies operator="And">' +
     [...dependencies].map(name =>
       '<fileDependency file="' + escapeXml(name) + '" state="Active"/>').join('') + '</moduleDependencies>\n' : '';

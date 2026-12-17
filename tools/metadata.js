@@ -28,7 +28,7 @@ function metadata(id, version) {
   const requires = versionNeeded ? { 'JC2 Asset Composition': '>=' + versionNeeded } : {};
   const description = summary + requirements + (versionNeeded && !requirements.includes('Asset Composition')
     ? ' Requires JC2 Asset Composition ' + versionNeeded + ' or later.' : '');
-  return { name, author, version, description, category, requires, framework: Boolean(versionNeeded) };
+  return { name, author, version, description, category, requires };
 }
 
 module.exports = { metadata };

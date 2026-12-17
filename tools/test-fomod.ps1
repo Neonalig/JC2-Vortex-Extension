@@ -55,9 +55,13 @@ try {
         foreach ($rule in $info.SelectNodes('/fomod/Requires')) {
             if (!$rule.GetAttribute('name') -or !$rule.GetAttribute('versionMatch')) { throw 'Incomplete mod requirement' }
         }
-        if ($controls -or $pda -or $info.SelectSingleNode('/fomod/Requires[@name="JC2 Asset Composition"]')) {
-            foreach ($name in 'JC2AssetComposition.asi','JC2AssetComposition\compose.enabled') {
-                if (!($checks | Where-Object { $_.file -eq $name -and $_.state -eq 'Active' })) { throw "Missing $name requirement" }
+        $hasManifest = @($requiredFiles | Where-Object destination -Like '*.jc2mod.json').Count -gt 0
+        if (($hasManifest -or $pda) -and !$info.SelectSingleNode('/fomod/Requires[@name="JC2 Asset Composition"]')) {
+            throw 'Missing Asset Composition mod rule'
+        }
+        foreach ($check in $checks) {
+            if ($check.file.Replace('/', '\') -in 'JC2AssetComposition.asi','JC2AssetComposition\compose.enabled') {
+                throw 'A deployment prerequisite blocks batch installation. Use a mod rule for Asset Composition.'
             }
         }
         $hasOptions = $xml.SelectNodes('//group').Count -gt 0

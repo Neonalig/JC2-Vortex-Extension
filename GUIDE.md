@@ -14,7 +14,7 @@ Vortex checks Steam libraries, GOG installations and Windows registry entries. T
 ## Setup
 
 - Fix downloads Win32 Ultimate ASI Loader 9.7.4 from GitHub through Vortex. The extension checks the ZIP and DLL hashes before enabling the mod. Existing dinput8.dll files block the shortcut. Check other loaders manually before adding a second one.
-- Find Framework opens Nexus Mods when deployed manifests need JC2 Asset Composition. Install the framework separately. It requires a Win32 ASI loader supporting InitializeASI and the x86 Visual C++ runtime. The framework supplies compose.enabled.
+- Find Framework opens Nexus Mods when deployed manifests need JC2 Asset Composition. Install the framework and dependent mods together, then deploy. It requires a Win32 ASI loader supporting InitializeASI and the x86 Visual C++ runtime. The framework supplies compose.enabled.
 - Generate Patch creates a User-Generated mod that enables 4 GB addressing on 64-bit Windows. It changes the Win32 large-address flag and recalculates the full PE checksum. This invalidates any Windows signature. An unrecognized build may fail to launch. Check Setup shows the build and logs its SHA-256.
 - Purge Mods removes deployed files and restores the original executable from JustCause2.exe.vortex_backup. Deploy Mods reapplies enabled mods. After a Steam update, remove the old patch mod and generate a new one. Keep the generated patch local. It contains your copy of JustCause2.exe.
 - Restore Original is only for legacy manual patches. It requires a matching JustCause2.exe.jc2-original or JustCause2.exe.Backup that reproduces the current executable exactly.
@@ -60,7 +60,7 @@ Install mod ZIPs on Mods. Use Vortex conflict rules or individual file overrides
 1. Check the Steam portrait in Games and the scorpion icon in the sidebar. Run Check Setup before deploying. Confirm the patch, loader and framework status.
 2. Install two mods replacing the same texture from different folders. Choose a winner, deploy and check the texture in JC2.
 3. Exit JC2, switch the winner and redeploy. Confirm the texture changes.
-4. Deploy a manifest mod with both dependencies. Start JC2 and check Controls and JC2AssetComposition.log.
+4. Install a manifest mod before Asset Composition in one batch. Enable both and deploy once. Start JC2 and check Controls and JC2AssetComposition.log.
 5. Exit JC2 and purge. Confirm managed files disappear and manual files remain. Redeploy before playing again.
 
 For setup failures, include the JC2 setup check entries from vortex.log and the mod archive layout.
@@ -99,7 +99,7 @@ For a version requirement, add `"requires": { "Example Mod": ">=1.2.0", "Another
 <Requires name="Example Mod" versionMatch="&gt;=1.2.0"/>
 ```
 
-The JC2 extension turns these entries into Vortex `requires` rules after installation. Use the target's logical filename. Local FOMOD ZIPs use the name in `info.xml`. Vortex handles version matching. Manual installs have no Vortex version record. Use `"files": ["Example.asi"]` for an install-time file check. `"framework": true` adds the two standard composition file checks.
+The JC2 extension turns these entries into Vortex `requires` rules after installation. Use the target's logical filename. Local FOMOD ZIPs use the name in `info.xml`. Vortex handles version matching. Manual installs have no Vortex version record. Use `"files": ["Example.asi"]` for an install-time file check. Reserve file checks for files the installer itself needs. A runtime mod requirement must work before deployment.
 
 Any JC2 FOMOD can use standard XML `fileDependency` checks when JC2 is the active game in Vortex. Use a deployed file's path relative to `JustCause2.exe`. For ASIs in the game root, `scripts` or `plugins`, the ASI filename alone also works. Deploy dependency mods before opening the installer. Files in staging alone count as missing.
 
@@ -175,6 +175,6 @@ The shared builder runs CTest and checks the installer combinations. Add -Previe
 
 The template requires Asset Composition 0.7.15. Register gameplay setup through `jc2::ScheduleStartup`, recurring window work through `jc2::WatchWindow` and background polling through `jc2::WorkerScheduler`. Keep early registration for code needed to load game assets or protect startup. See the SDK in the Asset Composition repository.
 
-Set `framework` to true in fomod.json for a runtime dependency on Asset Composition.
+Declare the minimum framework version in `requires` in fomod.json.
 Set `manifest` to true for a staged .jc2mod.json file. This also adds the framework dependency.
 Set `assets` to true to install additional files from staged subfolders. Stage only runtime files in those folders.
