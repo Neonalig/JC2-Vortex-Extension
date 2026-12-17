@@ -316,8 +316,7 @@ function frameworkOptions(preview, ini) {
       ['Diagnostics Only', 'Skip asset edits and profile changes. Native plugins remain active.', { DiagnosticsOnly: '1' }],
     ]],
   ];
-  const diagnostics = preview ? previewDiagnostics() : [diagnosticsOptions(true)];
-  diagnostics.push(['Frame Profiler', [
+  settings.push(['Frame Profiler', [
     ['Off', 'Disable the profiler hotkey.', { Profiler: '0' }],
     ['Enable Hotkey', 'Press F10 in game to start or stop a capture. Save short sessions to JC2AssetComposition/Profiles.', { Profiler: '1' }],
   ]]);
@@ -325,26 +324,25 @@ function frameworkOptions(preview, ini) {
     ['Normal', 'Start gameplay mods together when the local player is ready.', { StagedStartup: '0' }],
       ['Staged', 'Start workers first, then one gameplay installer every four seconds.', { StagedStartup: '1' }],
   ]]);
-  if (/^StartupToasts=/m.test(ini)) diagnostics.push(['Startup Toasts', [
+  if (/^StartupToasts=/m.test(ini)) settings.push(['Startup Toasts', [
     ['Off', 'Show only failures and timeouts.', { StartupToasts: '0' }],
     ['On', 'Show gameplay mods in startup order with load times.', { StartupToasts: '1' }],
   ]]);
   const dumps = retention => ({ FaultDump: '1', DumpRetention: retention, SampleWorkers: '1' });
-  diagnostics.push(['Crash Dumps', [
+  settings.push(['Crash Dumps', [
     ['Disabled', 'Leave dump collection to Windows.', { FaultDump: '0', DumpRetention: 'Latest', SampleWorkers: '0' }],
     ['Keep Latest', 'Replace the previous dump each time.', dumps('Latest')],
     ['Keep Multiple', 'Keep up to 10 dumps per session.', dumps('Multiple')],
     ['Keep All', 'Uncapped. Repeated faults can fill the drive. Not recommended.', dumps('All')],
   ], 'Dumps include worker samples when available and may contain private data. Saved locally per session.']);
-  return { Settings: settings, Diagnostics: diagnostics };
+  return { Settings: settings, Diagnostics: [preview ? previewDiagnostics() : diagnosticsOptions(true)] };
 }
 
 function previewDiagnostics() {
-  // SelectAll ticks every choice in its group. Leave the disabled choice unticked under the same visible heading.
-  return [
-    ['Diagnostic Logging', [['Enabled', 'Preview builds always record diagnostic messages.']], undefined, { locked: 'SelectAll' }],
-    ['', [['Disabled', 'Available in release builds.']], undefined, { locked: 'SelectAny' }],
-  ];
+  return ['Diagnostic Logging', [
+    ['Enabled', 'Logging is locked on in preview builds.', 'Required'],
+    ['Disabled', 'Available in release builds.', 'NotUsable'],
+  ], undefined, { locked: true }];
 }
 
 function checkCover(file) {
@@ -389,11 +387,11 @@ function build(project, stage, output, id, version) {
   const flags = new Map();
   function groupXml([name, options, intro, settings = {}], when) {
     if (settings.locked) {
-      const entries = options.map(([label, note]) =>
+      const entries = options.map(([label, note, type]) =>
         '<plugin name="' + escapeXml(label) + '"><description>' + escapeXml(note) + '</description>' +
         '<image path="' + cover + '"/><typeDescriptor><type name="' +
-        (settings.locked === 'SelectAll' ? 'Required' : 'NotUsable') + '"/></typeDescriptor></plugin>');
-      return '<group name="' + escapeXml(name) + '" type="' + settings.locked + '"><plugins order="Explicit">' +
+        type + '"/></typeDescriptor></plugin>');
+      return '<group name="' + escapeXml(name) + '" type="SelectExactlyOne"><plugins order="Explicit">' +
         entries.join('\n') + '</plugins></group>';
     }
     const { preferred = 0, requires, defaultFile, installIni } = settings;
@@ -443,7 +441,7 @@ function build(project, stage, output, id, version) {
   }
   const options = custom ? config.pages : mods[project];
   const pages = project === 'Asset Composition' ? frameworkOptions(preview, template) :
-    { ...options, Diagnostics: preview ? previewDiagnostics() : [diagnosticsOptions(false)] };
+    { ...options, Diagnostics: [preview ? previewDiagnostics() : diagnosticsOptions(false)] };
   const steps = Object.entries(pages).flatMap(([page, spec]) => {
     const { when, groups } = Array.isArray(spec) ? { groups: spec } : spec;
     const retained = groups.filter(([label]) => label !== 'Enable Mod');

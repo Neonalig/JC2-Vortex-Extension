@@ -77,14 +77,15 @@ try {
         $logGroups = $xml.SelectNodes('//group[@name="Diagnostic Logging"]')
         if ($logGroups.Count -ne 1) { throw 'Expected one Diagnostic Logging group' }
         $lastPage = $xml.SelectSingleNode('/config/installSteps/installStep[last()]')
-        if ($lastPage.name -ne 'Diagnostics' -or !$lastPage.SelectSingleNode('optionalFileGroups/group[@name="Diagnostic Logging"]')) {
-            throw 'Expected Diagnostic Logging on the final Diagnostics page'
+        $diagnostics = $lastPage.SelectNodes('optionalFileGroups/group')
+        if ($lastPage.name -ne 'Diagnostics' -or $diagnostics.Count -ne 1 -or $diagnostics[0].name -ne 'Diagnostic Logging') {
+            throw 'Expected only Diagnostic Logging on the final Diagnostics page'
         }
-        if ($framework -and (!$xml.SelectSingleNode('/config/installSteps/installStep[@name="Settings"]/optionalFileGroups/group[@name="Asset Mode"]') -or
-            $lastPage.SelectSingleNode('optionalFileGroups/group[@name="Asset Mode" or @name="Gameplay Startup"]') -or
-            !$lastPage.SelectSingleNode('optionalFileGroups/group[@name="Frame Profiler"]') -or
-            !$lastPage.SelectSingleNode('optionalFileGroups/group[@name="Crash Dumps"]'))) {
-            throw 'Expected separate Asset Composition settings and diagnostics pages'
+        if ($framework) {
+            $settings = $xml.SelectNodes('/config/installSteps/installStep[@name="Settings"]/optionalFileGroups/group')
+            foreach ($name in 'Asset Mode', 'Frame Profiler', 'Crash Dumps') {
+                if ($name -notin $settings.name) { throw "Expected $name on the Asset Composition Settings page" }
+            }
         }
         foreach ($option in $xml.SelectNodes('//group[@name="Diagnostic Logging"]/plugins/plugin')) {
             if ($option.name -match '\((vanilla|recommended)\)') { throw 'Diagnostic Logging is a mod setting' }
@@ -100,14 +101,11 @@ try {
         }
         if ($preview) {
             $choices = $logGroups[0].SelectNodes('plugins/plugin')
-            $unavailable = $logGroups[0].SelectSingleNode('following-sibling::group[1][@name=""]')
-            if ($logGroups[0].type -ne 'SelectAll' -or $choices.Count -ne 1 -or
-                !$logGroups[0].SelectSingleNode('plugins/plugin[@name="Enabled"]/typeDescriptor/type[@name="Required"]') -or
-                $unavailable.type -ne 'SelectAny' -or $unavailable.SelectNodes('plugins/plugin').Count -ne 1 -or
-                !$unavailable.SelectSingleNode('plugins/plugin[@name="Disabled"]/typeDescriptor/type[@name="NotUsable"]') -or
-                $logGroups[0].SelectSingleNode('plugins/plugin/conditionFlags') -or
-                $unavailable.SelectSingleNode('plugins/plugin/conditionFlags')) {
-                throw 'Expected both logging options to be visible and locked in preview builds'
+            if ($logGroups[0].type -ne 'SelectExactlyOne' -or $choices.Count -ne 2 -or
+                $choices[0].name -ne 'Enabled' -or $choices[0].typeDescriptor.type.name -ne 'Required' -or
+                $choices[1].name -ne 'Disabled' -or $choices[1].typeDescriptor.type.name -ne 'NotUsable' -or
+                $logGroups[0].SelectSingleNode('plugins/plugin/conditionFlags')) {
+                throw 'Expected one preview logging group with Enabled required and Disabled unavailable'
             }
         } else {
             $withoutMarker = $logGroups[0].SelectSingleNode('plugins/plugin[typeDescriptor/dependencyType/defaultType/@name="Recommended"]')
@@ -180,7 +178,7 @@ try {
     $visibility = @{}
     $branches = @{}
     foreach ($group in $groups) {
-        if ($Unified -and $preview -and $group.name -in @('Diagnostic Logging', '')) { continue }
+        if ($Unified -and $preview -and $group.name -eq 'Diagnostic Logging') { continue }
         $options = $group.SelectNodes('plugins/plugin')
         $defaultType = 'typeDescriptor/type[@name="Recommended" or @name="Required"]'
         if ($group.SelectSingleNode('plugins/plugin/typeDescriptor/dependencyType')) {
