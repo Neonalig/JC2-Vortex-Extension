@@ -64,7 +64,7 @@ try {
                 throw 'A deployment prerequisite blocks batch installation. Use a mod rule for Asset Composition.'
             }
         }
-        $hasOptions = $xml.SelectNodes('//group').Count -gt 0
+        $hasOptions = $null -ne $xml.SelectSingleNode('/config/conditionalFileInstalls')
         $requiredIni = @($requiredFiles | Where-Object destination -Like '*.ini')
         if (!$zip.GetEntry($manualIni) -or $requiredPlugin.Count -ne 1 -or
             ($hasOptions -and $requiredIni.Count) -or
