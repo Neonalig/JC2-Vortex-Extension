@@ -1,5 +1,6 @@
 #include <Windows.h>
 #include "JC2Logging.h"
+#include "JC2Startup.h"
 #include <filesystem>
 
 namespace
@@ -32,14 +33,18 @@ extern "C" __declspec(dllexport) void __cdecl InitializeASI()
     const bool supported = dos && dos->e_magic == IMAGE_DOS_SIGNATURE &&
         Supported(*reinterpret_cast<const IMAGE_NT_HEADERS32*>(image + dos->e_lfanew));
     const bool enabled = Enabled(ini.c_str());
+    static wchar_t logPath[MAX_PATH];
     if (jc2::logging::Enabled(ini.c_str(), L"General"))
     {
         const auto log = root / L"PluginId.log";
+        wcscpy_s(logPath, log.c_str());
         DeleteFileW(log.c_str());
         jc2::logging::Write(log.c_str(), !supported ? "Mod Title " MOD_VERSION " unsupported executable." :
             enabled ? "Mod Title " MOD_VERSION " enabled." : "Mod Title " MOD_VERSION " disabled.");
     }
     if (!supported || !enabled)
         return;
-    // TODO: Install the mod here.
+    jc2::AfterProfile("PluginId::Install", [] {
+        // TODO: Install gameplay callbacks here.
+    }, logPath);
 }

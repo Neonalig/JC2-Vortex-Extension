@@ -83,15 +83,23 @@ Run `build-fomods.ps1` with PowerShell 7.4, Node 22, CMake and MSVC Win32 to pac
 
 Supply `-GamePath` with the Steam game directory to include Panau Map Tools and Black Market Improvements (project folder `Black Market Weapon Icons`). Both use Python 3.10+ and ship separate manifests. Use `-Configuration Release -Preview` for optimized previews with logging enabled. The map installer offers a frame rate fix, cursor zoom, wheel inversion, edge panning and Fog of War. Disable Fog of War to choose the zoom limit. Each PDA mod reads its root INI at startup. Select either with `-Project`. Remove old loose PDA bundles before testing.
 
-Set `VCPKG_ROOT` for Asset Composition. Version 0.7.6 includes the enable marker, logging levels and crash dump settings. Deploy the framework before installing dependent mods. When reinstalling an older framework archive, supply its missing marker manually or upgrade.
+Set `VCPKG_ROOT` for Asset Composition. Deploy Asset Composition 0.7.12 or later before installing dependent mods.
 
 Recommended choices match the standalone settings. Vanilla marks the original game behaviour for that option. Parachute Improvements defaults to Glide Carry, Stock Pull and native Reel In. Wingsuit defaults to standard flight with the booster off.
 
 Local ZIPs supply their name, version, author, description and category through `fomod/info.xml`. Use `Groups/element` for the category name. A local PNG, JPEG or WebP in `ModuleConfig.xml` under `moduleImage` supplies the fallback cover. Nexus downloads retain listing metadata. Renaming a ZIP is safe. Reinstall previously added archives to refresh their metadata.
 
-Deploy Asset Composition 0.7.6 or later before installing Wingsuit, Independent Tether or Panau Radio. Their FOMODs require the ASI and `JC2AssetComposition/compose.enabled` and always install the Controls manifests.
+Deploy Asset Composition 0.7.12 or later before installing Wingsuit, Independent Tether or Panau Radio. Their FOMODs require the ASI and `JC2AssetComposition/compose.enabled` and always install the Controls manifests.
 
 ### Cross-mod dependencies
+
+For a version requirement, add `"requires": { "Example Mod": ">=1.2.0", "Another Mod": "2.0.0" }` to `fomod.json`. The builder writes each requirement inside `fomod/info.xml` in the ZIP.
+
+```xml
+<Requires name="Example Mod" versionMatch="&gt;=1.2.0"/>
+```
+
+The JC2 extension turns these entries into Vortex `requires` rules after installation. Use the target's logical filename. Local FOMOD ZIPs use the name in `info.xml`. Vortex handles version matching. Manual installs have no Vortex version record. Use `"files": ["Example.asi"]` for an install-time file check. `"framework": true` adds the two standard composition file checks.
 
 Any JC2 FOMOD can use standard XML `fileDependency` checks when JC2 is the active game in Vortex. Use a deployed file's path relative to `JustCause2.exe`. For ASIs in the game root, `scripts` or `plugins`, the ASI filename alone also works. Deploy dependency mods before opening the installer. Files in staging alone count as missing.
 
@@ -164,6 +172,8 @@ $options = $entry.Options
 ./tools/new-cover.ps1 -Source $photo -Output (Join-Path .. $entry.Output) @options
 ```
 The shared builder runs CTest and checks the installer combinations. Add -Preview for forced logging.
+
+The template uses `window: true` for the Asset Composition 0.7.12 window API. Register gameplay setup through `jc2::AfterProfile`, recurring window work through `jc2::WatchWindow` and background polling through `jc2::WorkerScheduler`. Keep early registration for code needed to load game assets or protect startup. See the SDK in the Asset Composition repository.
 
 Set `framework` to true in fomod.json for a runtime dependency on Asset Composition.
 Set `manifest` to true for a staged .jc2mod.json file. This also adds the framework dependency.

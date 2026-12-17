@@ -290,6 +290,27 @@ test('exit dumps report the last first-chance exception preceding the native exi
   assert.deepEqual(result.captures, []);
 });
 
+test('Last Launch shows managed callbacks and only the event thread history', async t => {
+  const root = await fixture(t);
+  const stop = Date.now();
+  await fs.writeFile(path.join(root, 'JC2AssetComposition.log'), [
+    '[850] Native exit 0x8000DEAD from JustCause2.exe+0x3',
+    'Event thread 23 role: Game window.',
+    'Event thread 23 managed callback: JC2Test.asi+0x204.',
+    'Event thread 23 active handler: Test::Update (20 us, innermost).',
+    'Thread 23 completed Test::Start 200 ms ago (20 us).',
+    'Other thread 15 role: Asset Composition scheduler.',
+    'Thread 15 completed Test::Other 100 ms ago (22 us).',
+  ].join('\n'));
+  const result = await inspectLaunch({ root, start: stop - 120_000, stop });
+  assert.match(result.handlers, /Game window/);
+  assert.match(result.handlers, /JC2Test.asi\+0x204/);
+  assert.match(result.handlers, /Test::Update/);
+  assert.match(result.handlers, /Test::Start/);
+  assert.match(result.handlers, /Asset Composition scheduler/);
+  assert.doesNotMatch(result.handlers, /Test::Other/);
+});
+
 test('a separate crash dump preserves the last first-chance context without attributing an exit', async t => {
   const root = await fixture(t);
   const stop = Date.now();
@@ -722,7 +743,10 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     log() {}, selectors: { activeGameId: () => game.id, discoveryByGame: () => ({ path: dir }),
       installPathForGame: () => staging, activeProfile: () => profile, downloadPathForGame: () => dir,
       profileById: (_, pid) => pid === profile.id ? profile : undefined },
-    actions: { setCategory: (gameId, id, value) => () => {
+    actions: { addModRule: (gameId, id, rule) => () => {
+      assert.equal(gameId, game.id);
+      mods[id].rules.push(rule);
+    }, setCategory: (gameId, id, value) => () => {
       state.persistent.categories ??= {};
       state.persistent.categories[gameId] ??= {};
       state.persistent.categories[gameId][id] = value;
@@ -794,7 +818,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     '<Groups><element>Unknown</element><element>Audio</element></Groups></fomod>');
   require('node:child_process').execFileSync('tar', ['-a', '-cf', download.localPath, 'wrapper'], { cwd: dir });
   assert.deepEqual(await extract({ download }), {
-    name: 'Music & Talk', customFileName: 'Music & Talk', author: 'Test', version: '3.5-preview',
+    name: 'Music & Talk', customFileName: 'Music & Talk', logicalFileName: 'Music & Talk', author: 'Test', version: '3.5-preview',
     description: 'Music & more', shortDescription: 'Music & more', category: '4', source: 'user-generated',
   });
   const { pictureUrl } = await extractImage({ download });
@@ -804,6 +828,22 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   assert.deepEqual(await extract({ download, meta: { source: 'nexus' } }), {});
   assert.deepEqual(await extract({ download: { ...download, game: ['other'] } }), {});
   assert.deepEqual(await extract({ download: { ...download, modInfo: { nexus: { ids: {} } } } }), {});
+  await fs.writeFile(path.join(folder, 'Info.xml'), '<fomod><Name>Example</Name>' +
+    '<Requires name="Music &amp; Talk" versionMatch="&gt;=3.5.0"/>' +
+    '<Requires name="Sky" versionMatch="1.2.0"/></fomod>');
+  require('node:child_process').execFileSync('tar', ['-a', '-cf', download.localPath, 'wrapper'], { cwd: dir });
+  const metadata = await extract({ download });
+  mods.example = { rules: [] };
+  events['did-install-mod']('other', 'download', 'example', metadata);
+  assert.deepEqual(mods.example.rules, []);
+  events['did-install-mod'](game.id, 'download', 'example', metadata);
+  assert.deepEqual(mods.example.rules, [
+    { type: 'requires', reference: { logicalFileName: 'Music & Talk', versionMatch: '>=3.5.0' } },
+    { type: 'requires', reference: { logicalFileName: 'Sky', versionMatch: '1.2.0' } },
+  ]);
+  assert.deepEqual(await extract({ download, meta: { source: 'nexus' } }),
+    { jc2Requirements: metadata.jc2Requirements });
+  delete mods.example;
   await fs.writeFile(path.join(dir, download.localPath), 'broken archive');
   assert.deepEqual(await extract({ download }), {});
   const refreshed = { 1: { name: 'Just Cause 2' }, 5: { name: 'My Textures' }, 25: { name: 'Performance' } };

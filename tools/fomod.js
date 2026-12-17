@@ -171,7 +171,7 @@ const mods = {
       toggle('Fog of War', 'FogOfWar', 'Reveal remaining targets above 50% location completion. Full brightness at 85%. Includes Closer Zoom.',
         'Reveal remaining targets at any discovered location when zoomed in. Choose the zoom limit on the next page.'),
       toggle('Show SAMs', 'ShowSAMs', 'Mark SAM sites with purple dots.', 'Hide SAM sites.', false, false),
-      toggle('Radar Dots', 'RadarDots', 'Show nearby map dots on the radar. Requires Asset Composition 0.7.7 or later.',
+      toggle('Radar Dots', 'RadarDots', 'Show nearby map dots on the radar. Requires Asset Composition 0.7.12 or later.',
         'Keep dots on the PDA and beacon maps only.', false, false),
       ['Faction Items', [
         ['Nearest Settlement Discovered', 'Reveal each item when you discover the nearest settlement.', { FactionItems: '1' }],
@@ -252,6 +252,8 @@ function writePackage(dir, name, body, info, cover) {
   fs.mkdirSync(folder, { recursive: true });
   const details = info ? [
     '<Author>' + escapeXml(info.author) + '</Author>',
+    ...Object.entries(info.requires ?? {}).map(([name, range]) =>
+      '<Requires name="' + escapeXml(name) + '" versionMatch="' + escapeXml(range) + '"/>'),
     '<Version>' + escapeXml(info.version) + '</Version>',
     '<Description>' + escapeXml(info.description) + '</Description>',
     '<Groups><element>' + escapeXml(info.category) + '</element></Groups>',
@@ -303,7 +305,7 @@ function build(project, stage, output, id, version) {
   const custom = !Object.hasOwn(mods, project);
   const config = custom ? JSON.parse(fs.readFileSync(path.join(project, 'fomod.json'), 'utf8')) : null;
   const info = custom ? { name: project, version, author: require('../info.json').author,
-    category: config.category, description: config.description } : metadata(id, version);
+    category: config.category, description: config.description, requires: config.requires, framework: config.framework } : metadata(id, version);
   assert(info.category && info.description, 'Missing FOMOD metadata');
   const title = info.name;
   const preview = version.endsWith('-preview');
@@ -388,10 +390,14 @@ function build(project, stage, output, id, version) {
   }
   if (manifest) required.push(manifest);
   if (!steps.length) required.push(ini);
-  const needsFramework = config?.framework || manifest || ['Vehicle Camera Modes', 'Grapple Aim Assist', 'Parachute Momentum Fix', 'Panau Map Tools', 'Black Market Weapon Icons'].includes(project);
-  const requirements = needsFramework ? '<moduleDependencies operator="And">' +
-    ['JC2AssetComposition.asi', 'JC2AssetComposition\\compose.enabled'].map(name =>
-      '<fileDependency file="' + name + '" state="Active"/>').join('') + '</moduleDependencies>\n' : '';
+  const dependencies = new Set(config?.files ?? []);
+  if (manifest || info.framework) {
+    dependencies.add('JC2AssetComposition.asi');
+    dependencies.add('JC2AssetComposition\\compose.enabled');
+  }
+  const requirements = dependencies.size ? '<moduleDependencies operator="And">' +
+    [...dependencies].map(name =>
+      '<fileDependency file="' + escapeXml(name) + '" state="Active"/>').join('') + '</moduleDependencies>\n' : '';
   writePackage(output, title, requirements +
     '<requiredInstallFiles>' + required.map(name => file(name)).join('') + '</requiredInstallFiles>\n' +
     (steps.length ? '<installSteps order="Explicit">' + steps.join('\n') + '</installSteps>\n' +

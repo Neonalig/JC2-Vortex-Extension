@@ -252,6 +252,15 @@ function main(context) {
       return task;
     }
 
+    api.events.on('did-install-mod', (gameId, archiveId, modId, info) => {
+      if (gameId !== id || !modId || !Array.isArray(info?.jc2Requirements)) return;
+      for (const { logicalFileName, versionMatch } of info.jc2Requirements) {
+        api.store.dispatch(actions.addModRule(id, modId, {
+          type: 'requires', reference: { logicalFileName, versionMatch },
+        }));
+      }
+    });
+
     api.onAsync('will-install-mod', async (gameId, _archiveId, _modId, info) => {
       const root = location();
       if (gameId !== id || !root || !active() ||

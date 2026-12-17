@@ -16,11 +16,17 @@ async function readXml(archive, entry, headerOnly = false) {
   const stack = [];
   const fields = new Map();
   const groups = [];
+  const requirements = new Map();
   let text = '';
   let image;
   parser.ondoctype = () => { throw new Error('Unsupported FOMOD doctype'); };
   parser.onopentag = tag => {
     stack.push(tag.name.toLowerCase());
+    if (stack.join('/') === 'fomod/requires') {
+      const name = tag.attributes.name?.trim();
+      const range = tag.attributes.versionMatch?.trim() || '*';
+      if (name && name.length <= 160 && range.length <= 128) requirements.set(name, range);
+    }
     if (stack.join('/') === 'config/moduleimage') image = tag.attributes.path;
     text = '';
   };
@@ -43,7 +49,9 @@ async function readXml(archive, entry, headerOnly = false) {
   if (headerOnly) return;
   const name = fields.get('name');
   if (!name) return;
-  const attributes = { name, customFileName: name, source: 'user-generated' };
+  const attributes = { name, customFileName: name, logicalFileName: name, source: 'user-generated' };
+  if (requirements.size) attributes.jc2Requirements = [...requirements].map(([logicalFileName, versionMatch]) =>
+    ({ logicalFileName, versionMatch }));
   for (const key of ['author', 'description', 'version']) {
     if (fields.has(key)) attributes[key] = fields.get(key);
   }
@@ -114,7 +122,7 @@ async function readInfo(file, folder) {
 }
 
 async function fomodAttributes({ download, meta }, state, downloadPathForGame, folder) {
-  if (!download?.game?.includes('justcause2') || download.modInfo?.nexus || meta?.source === 'nexus') return {};
+  if (!download?.game?.includes('justcause2')) return {};
   const name = download.localPath;
   if (typeof name !== 'string' || !/^[^\\/:]+\.zip$/i.test(name)) return {};
   try {
@@ -127,6 +135,10 @@ async function fomodAttributes({ download, meta }, state, downloadPathForGame, f
     }
     const info = await cache.get(file).info;
     if (!info?.attributes) return {};
+    if (download.modInfo?.nexus || meta?.source === 'nexus') {
+      const { jc2Requirements } = info.attributes;
+      return jc2Requirements ? { jc2Requirements } : {};
+    }
     const category = info.groups.map(group => categoryId(state, group)).find(Boolean);
     const result = { ...info.attributes };
     if (category) result.category = category;
