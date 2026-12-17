@@ -297,7 +297,13 @@ test('Last Launch shows managed callbacks and only the event thread history', as
     '[850] Native exit 0x8000DEAD from JustCause2.exe+0x3',
     'Startup stage: Test::Install.',
     'Active startup callback: Test::Install (5012 ms, timed out).',
+    'Window transition 400 ms ago: HUD 4, pending 2.',
+    'Window input 200 ms ago: HUD 2, pending 15.',
+    'Window input 100 ms ago: HUD 2, pending 15.',
     'Event thread 23 role: Game window.',
+    'Thread 23 sampled at Test::Input 90 ms ago: JC2Test.asi+0x123',
+    'Thread 15 sampled at Test::Other 50 ms ago: JC2Other.asi+0x456',
+    ...['Radar', 'Toast', 'Paint'].map(name => 'Thread 23 completed Test::' + name + ' 10 ms ago (1 us).'),
     'Event thread 23 managed callback: JC2Test.asi+0x204.',
     'Event thread 23 active handler: Test::Update (20 us, innermost).',
     'Thread 23 completed Test::Start 200 ms ago (20 us).',
@@ -306,6 +312,10 @@ test('Last Launch shows managed callbacks and only the event thread history', as
   ].join('\n'));
   const result = await inspectLaunch({ root, start: stop - 120_000, stop });
   assert.match(result.handlers, /Game window/);
+  assert.match(result.handlers, /Window transition 400 ms ago/);
+  assert.match(result.handlers, /Window input 100 ms ago/);
+  assert.doesNotMatch(result.handlers, /Window input 200 ms ago/);
+  assert.match(result.handlers, /sampled at Test::Input/);
   assert.match(result.handlers, /Startup stage: Test::Install/);
   assert.match(result.handlers, /Active startup callback: Test::Install .*5012 ms, timed out/);
   assert.match(result.handlers, /JC2Test.asi\+0x204/);
