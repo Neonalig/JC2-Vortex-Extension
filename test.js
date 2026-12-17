@@ -295,6 +295,8 @@ test('Last Launch shows managed callbacks and only the event thread history', as
   const stop = Date.now();
   await fs.writeFile(path.join(root, 'JC2AssetComposition.log'), [
     '[850] Native exit 0x8000DEAD from JustCause2.exe+0x3',
+    'Startup stage: Test::Install.',
+    'Active startup callback: Test::Install (5012 ms, timed out).',
     'Event thread 23 role: Game window.',
     'Event thread 23 managed callback: JC2Test.asi+0x204.',
     'Event thread 23 active handler: Test::Update (20 us, innermost).',
@@ -304,6 +306,8 @@ test('Last Launch shows managed callbacks and only the event thread history', as
   ].join('\n'));
   const result = await inspectLaunch({ root, start: stop - 120_000, stop });
   assert.match(result.handlers, /Game window/);
+  assert.match(result.handlers, /Startup stage: Test::Install/);
+  assert.match(result.handlers, /Active startup callback: Test::Install .*5012 ms, timed out/);
   assert.match(result.handlers, /JC2Test.asi\+0x204/);
   assert.match(result.handlers, /Test::Update/);
   assert.match(result.handlers, /Test::Start/);

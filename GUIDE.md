@@ -83,7 +83,7 @@ Run `build-fomods.ps1` with PowerShell 7.4, Node 22, CMake and MSVC Win32 to pac
 
 Supply `-GamePath` with the Steam game directory to include Panau Map Tools and Black Market Improvements (project folder `Black Market Weapon Icons`). Both use Python 3.10+ and ship separate manifests. Use `-Configuration Release -Preview` for optimized previews with logging enabled. The map installer offers a frame rate fix, cursor zoom, wheel inversion, edge panning and Fog of War. Disable Fog of War to choose the zoom limit. Each PDA mod reads its root INI at startup. Select either with `-Project`. Remove old loose PDA bundles before testing.
 
-Set `VCPKG_ROOT` for Asset Composition. Deploy Asset Composition 0.7.12 or later before installing dependent mods.
+Set `VCPKG_ROOT` for Asset Composition. Deploy Asset Composition 0.7.15 or later before installing dependent mods. Enable Startup Toasts for successful gameplay installer timings. Failures and timeouts appear automatically.
 
 Recommended choices match the standalone settings. Vanilla marks the original game behaviour for that option. Parachute Improvements defaults to Glide Carry, Stock Pull and native Reel In. Wingsuit defaults to standard flight with the booster off.
 
@@ -173,7 +173,7 @@ $options = $entry.Options
 ```
 The shared builder runs CTest and checks the installer combinations. Add -Preview for forced logging.
 
-The template uses `window: true` for the Asset Composition 0.7.12 window API. Register gameplay setup through `jc2::AfterProfile`, recurring window work through `jc2::WatchWindow` and background polling through `jc2::WorkerScheduler`. Keep early registration for code needed to load game assets or protect startup. See the SDK in the Asset Composition repository.
+The template requires Asset Composition 0.7.15. Register gameplay setup through `jc2::ScheduleStartup`, recurring window work through `jc2::WatchWindow` and background polling through `jc2::WorkerScheduler`. Keep early registration for code needed to load game assets or protect startup. See the SDK in the Asset Composition repository.
 
 Set `framework` to true in fomod.json for a runtime dependency on Asset Composition.
 Set `manifest` to true for a staged .jc2mod.json file. This also adds the framework dependency.

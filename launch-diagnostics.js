@@ -97,7 +97,7 @@ async function inspectLaunch({ root, vortexLog, start, stop, localAppData, progr
   const reports = [...localReports, ...sharedReports];
   const files = logs.flat();
   const traces = await Promise.all(files.map(async file => {
-    const text = await readEvidence(file, /^(?:\[\d+\] |Exit monitoring|Confirmed menu|Loaded ASI mods:|Event site in ASI:|ASI return address:|(?:Event|Other) thread |Thread \d+ completed |No tracked handler)/i);
+    const text = await readEvidence(file, /^(?:\[\d+\] |Exit monitoring|Confirmed menu|Startup stage:|(?:Last|Active) startup callback:|Loaded ASI mods:|Event site in ASI:|ASI return address:|(?:Event|Other) thread |Thread \d+ completed |No tracked handler)/i);
     const exits = [...text.matchAll(/^\[(\d+)\] (?:(?:Native|Zero-code|Clean) exit|Unhandled exception) 0x([0-9a-f]{8}) (?:from|at) .+/gmi)];
     const exit = exits.reverse().find(match => failedExit(match[2])) ?? exits[0];
     const fault = [...text.slice(0, exit?.index).matchAll(/^\[(\d+)\] First-chance exception .+/gmi)].pop();
@@ -114,7 +114,7 @@ async function inspectLaunch({ root, vortexLog, start, stop, localAppData, progr
       let recent = 0;
       result.handlers = block.split(/\r?\n/).filter(line => {
         if (eventThread && line.startsWith('Thread ' + eventThread + ' completed ')) return ++recent <= 3;
-        return /^(?:Loaded ASI mods:|Event site in ASI:|ASI return address:|(?:Event|Other) thread \d+ (?:role|managed callback|active handler):|No tracked handler active)/.test(line);
+        return /^(?:Startup stage:|(?:Last|Active) startup callback:|Loaded ASI mods:|Event site in ASI:|ASI return address:|(?:Event|Other) thread \d+ (?:role|managed callback|active handler):|No tracked handler active)/.test(line);
       }).join('\n');
     }
     if (!exit) return result;

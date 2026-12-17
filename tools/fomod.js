@@ -171,7 +171,7 @@ const mods = {
       toggle('Fog of War', 'FogOfWar', 'Reveal remaining targets above 50% location completion. Full brightness at 85%. Includes Closer Zoom.',
         'Reveal remaining targets at any discovered location when zoomed in. Choose the zoom limit on the next page.'),
       toggle('Show SAMs', 'ShowSAMs', 'Mark SAM sites with purple dots.', 'Hide SAM sites.', false, false),
-      toggle('Radar Dots', 'RadarDots', 'Show nearby map dots on the radar. Requires Asset Composition 0.7.12 or later.',
+      toggle('Radar Dots', 'RadarDots', 'Show nearby map dots on the radar. Requires Asset Composition 0.7.15 or later.',
         'Keep dots on the PDA and beacon maps only.', false, false),
       ['Faction Items', [
         ['Nearest Settlement Discovered', 'Reveal each item when you discover the nearest settlement.', { FactionItems: '1' }],
@@ -287,6 +287,10 @@ function frameworkOptions(preview, ini) {
   if (/^StagedStartup=/m.test(ini)) groups.push(['Gameplay Startup', [
     ['Normal', 'Start gameplay mods together when the local player is ready.', { StagedStartup: '0' }],
     ['Staged', 'Start workers first, then one gameplay installer every four seconds. Use Verbose logging to diagnose crashes loading saves.', { StagedStartup: '1' }],
+  ]]);
+  if (/^StartupToasts=/m.test(ini)) groups.push(['Startup Toasts', [
+    ['Off', 'Show only failures and timeouts.', { StartupToasts: '0' }],
+    ['On', 'Show gameplay mods in startup order with load times.', { StartupToasts: '1' }],
   ]]);
   const dumps = retention => ({ FaultDump: '1', DumpRetention: retention, SampleWorkers: '1' });
   groups.push(['Crash Dumps', [

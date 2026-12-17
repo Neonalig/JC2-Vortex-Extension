@@ -44,7 +44,9 @@ extern "C" __declspec(dllexport) void __cdecl InitializeASI()
     }
     if (!supported || !enabled)
         return;
-    jc2::AfterProfile("PluginId::Install", [] {
-        // TODO: Install gameplay callbacks here.
-    }, logPath);
+    if (!jc2::ScheduleStartup("PluginId::Install", [] {
+        // TODO: Install gameplay callbacks and return their result.
+        return true;
+    }))
+        jc2::logging::Write(logPath, "Could not schedule startup. Check Asset Composition 0.7.15 or later.");
 }
