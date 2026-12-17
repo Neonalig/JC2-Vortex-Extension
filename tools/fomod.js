@@ -268,7 +268,7 @@ function writePackage(dir, name, body, info, cover) {
 
 const file = (src, dest = src) => '<file source="' + src + '" destination="' + dest + '"/>';
 
-function frameworkOptions(preview) {
+function frameworkOptions(preview, ini) {
   const groups = [
     ['Asset Mode', [
       ['Normal', 'Merge assets and apply control bindings.', { DiagnosticsOnly: '0' }],
@@ -283,6 +283,10 @@ function frameworkOptions(preview) {
   groups.push(['Frame Profiler', [
     ['Off', 'Disable the profiler hotkey.', { Profiler: '0' }],
     ['Enable Hotkey', 'Press F10 in game to start or stop a capture. Save short sessions to JC2AssetComposition/Profiles.', { Profiler: '1' }],
+  ]]);
+  if (/^StagedStartup=/m.test(ini)) groups.push(['Gameplay Startup', [
+    ['Normal', 'Start gameplay mods together when the local player is ready.', { StagedStartup: '0' }],
+    ['Staged', 'Start workers first, then one gameplay installer every four seconds. Use Verbose logging to diagnose crashes loading saves.', { StagedStartup: '1' }],
   ]]);
   const dumps = retention => ({ FaultDump: '1', DumpRetention: retention, SampleWorkers: '1' });
   groups.push(['Crash Dumps', [
@@ -360,7 +364,7 @@ function build(project, stage, output, id, version) {
   const diagnostics = toggle('Diagnostic Logging', 'Logging',
     'Record diagnostic messages in the mod log.', 'Disable diagnostic logging.', null, logging);
   const options = custom ? config.pages : mods[project];
-  const pages = project === 'Asset Composition' ? frameworkOptions(preview) : preview ? options : { ...options, Diagnostics: [diagnostics] };
+  const pages = project === 'Asset Composition' ? frameworkOptions(preview, template) : preview ? options : { ...options, Diagnostics: [diagnostics] };
   const steps = Object.entries(pages).map(([page, spec]) => {
     const { when, groups } = Array.isArray(spec) ? { groups: spec } : spec;
     const dependency = when && flags.get(when.join('='));
