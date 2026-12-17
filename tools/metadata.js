@@ -21,8 +21,8 @@ function metadata(id, version) {
   const minimum = {
     'JC2-Wingsuit': '0.7.6', JC2IndependentTether: '0.7.6', 'JC2-Parachute-Improvements': '0.7.5',
     'JC2-Black-Market-Improvements': '0.7.6', 'JC2-Panau-Map-Tools': '0.7.15',
-    JC2GrappleAimAssist: '0.7.12', JC2FallingControl: '0.7.15', JC2BugFixes: '0.7.12',
-    'JC2-Vehicle-Camera-Modes': '0.7.15', 'JC2-Panau-Radio': '0.7.12', 'JC2-UI-Tweaks': '0.7.15',
+    JC2GrappleAimAssist: '0.7.18', JC2FallingControl: '0.7.15', JC2BugFixes: '0.7.12',
+    'JC2-Vehicle-Camera-Modes': '0.7.15', 'JC2-Panau-Radio': '0.7.12', 'JC2-UI-Tweaks': '0.7.18',
   };
   const versionNeeded = minimum[id];
   const requires = versionNeeded ? { 'JC2 Asset Composition': '>=' + versionNeeded } : {};
