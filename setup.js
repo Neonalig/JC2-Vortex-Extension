@@ -1,4 +1,5 @@
 const path = require('path');
+const os = require('os');
 const { pathToFileURL } = require('url');
 const fs = require('fs').promises;
 const { prepare, hash, inspect } = require('./patch');
@@ -25,14 +26,19 @@ function request(api, event, ...args) {
   });
 }
 
-async function download(api, selectors, pkg) {
+async function download(api, selectors, pkg, sourceKind) {
+  const modInfo = sourceKind ? { game, jc2SetupSource: sourceKind } : { game };
+  let reused = false;
   const downloadId = await new Promise((resolve, reject) => {
     const done = (err, key) => {
-      if (err?.name === 'AlreadyDownloaded' && err.downloadId) resolve(err.downloadId);
+      if (err?.name === 'AlreadyDownloaded' && err.downloadId) {
+        reused = true;
+        resolve(err.downloadId);
+      }
       else if (err) reject(err);
       else resolve(key);
     };
-    if (!api.events.emit('start-download', [pkg.url], { game }, pkg.name, done, 'never', { allowInstall: false })) {
+    if (!api.events.emit('start-download', [pkg.url], modInfo, pkg.name, done, 'never', { allowInstall: false })) {
       reject(new Error('Vortex download manager is unavailable.'));
     }
   });
@@ -47,7 +53,7 @@ async function download(api, selectors, pkg) {
   if (hash(data) !== pkg.sha256) {
     throw new Error(pkg.name + ' verification failed. Remove the archive from Downloads and retry.');
   }
-  return { downloadId, data };
+  return { downloadId, data, owned: !reused || (sourceKind && record.modInfo?.jc2SetupSource === sourceKind) };
 }
 
 function setupMods(api, { selectors, actions, util, log }, coverFolder) {
@@ -56,6 +62,10 @@ function setupMods(api, { selectors, actions, util, log }, coverFolder) {
   const location = () => selectors.discoveryByGame(api.getState(), game)?.path;
   const staged = mod => path.join(selectors.installPathForGame(api.getState(), game), mod.installationPath);
   const existing = kind => mods().find(mod => mod.attributes?.jc2Setup === kind);
+  const canPackageDXVK = () => {
+    const mod = existing('dxvk');
+    return Boolean(mod && !mod.archiveId && mod.attributes.version === dxvk.version && actions.setModArchiveId);
+  };
   const enabled = (p, mod) => p?.modState?.[mod.id]?.enabled;
 
   const previousDxvkCover = pathToFileURL(path.join(coverFolder,
@@ -147,6 +157,26 @@ function setupMods(api, { selectors, actions, util, log }, coverFolder) {
     }
   }
 
+  async function importZip(files, ensureActive) {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'jc2-dxvk-'));
+    try {
+      const archive = await vulkan.packageZip(new util.SevenZip(), folder, files, descriptions.dxvk);
+      ensureActive();
+      const ids = await new Promise((resolve, reject) => {
+        if (!api.events.emit('import-downloads', [archive], resolve, true))
+          reject(new Error('Vortex could not import the DXVK ZIP.'));
+      });
+      const archiveId = ids?.[0];
+      const record = api.getState().persistent.downloads.files[archiveId];
+      if (!record?.game?.includes(game) || record.state !== 'finished' ||
+          !record.localPath?.toLowerCase().endsWith('.zip'))
+        throw new Error('DXVK ZIP import incomplete. Check Vortex Downloads.');
+      return archiveId;
+    } finally {
+      await fs.rm(folder, { recursive: true, force: true });
+    }
+  }
+
   async function install(kind, root, result) {
     const p = profile();
     const ensureActive = () => {
@@ -154,19 +184,30 @@ function setupMods(api, { selectors, actions, util, log }, coverFolder) {
     };
     ensureActive();
     let mod = existing(kind);
+    if (kind === 'dxvk' && canPackageDXVK()) {
+      const stage = staged(mod);
+      const files = await vulkan.readStage(stage);
+      const archiveId = await importZip(files, ensureActive);
+      ensureActive();
+      if (existing(kind)?.id !== mod.id) throw new util.UserCanceled();
+      api.store.dispatch(actions.setModArchiveId(game, mod.id, archiveId));
+      await addCover(mod);
+      return;
+    }
     if (kind === 'dxvk') {
       if (mod) return;
-      const { data } = await download(api, selectors, dxvk);
+      const { data, downloadId, owned } = await download(api, selectors, dxvk, 'dxvk');
       ensureActive();
       const files = await vulkan.extract(data);
       if ((await vulkan.wrappers(root)).length) throw new Error('A graphics wrapper is already installed.');
       ensureActive();
+      const archiveId = await importZip(files, ensureActive);
       const id = 'jc2-dxvk-' + dxvk.version;
       const size = Object.values(files).reduce((sum, dll) => sum + dll.length, 0);
       mod = {
-        id, type: '', state: 'installed', installationPath: id,
+        id, type: '', state: 'installed', installationPath: id, archiveId,
         attributes: {
-          ...metadata(kind, 'DXVK', size),
+          ...metadata(kind, 'DXVK', size), logicalFileName: 'DXVK',
           author: 'doitsujin', version: dxvk.version, variant: 'Win32',
           homepage: dxvkUrl, source: 'website', url: dxvkUrl,
         },
@@ -174,6 +215,10 @@ function setupMods(api, { selectors, actions, util, log }, coverFolder) {
       await create(mod, files, ensureActive);
       api.store.dispatch(actions.setModEnabled(p.id, mod.id, false));
       await addCover(mod);
+      if (owned && !mods().some(installed => installed.archiveId === downloadId)) {
+        await request(api, 'remove-download', downloadId).catch(err =>
+          log('warn', 'Could not remove the DXVK source download', { error: err.message }));
+      }
       return;
     }
     if (kind === 'patch') {
@@ -239,7 +284,7 @@ function setupMods(api, { selectors, actions, util, log }, coverFolder) {
     }
   }
 
-  return { existing, install, refreshCovers };
+  return { existing, canPackageDXVK, install, refreshCovers };
 }
 
 module.exports = { setupMods, descriptions };

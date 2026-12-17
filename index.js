@@ -18,6 +18,7 @@ const checkEvent = 'jc2-setup-check';
 const generatePatch = 'Generate Patch';
 const installLoader = 'Install ASI Loader';
 const createDXVK = 'Create DXVK Mod';
+const packageDXVK = 'Package DXVK Mod';
 
 async function installMod(api, files) {
   let groups;
@@ -135,14 +136,17 @@ function main(context) {
         }, [{ label: 'Cancel' }, { label: generatePatch }]);
         if (confirm.action !== generatePatch) return;
       } else if (kind === 'dxvk') {
-        if (managed.existing(kind) || (await wrappers(root)).length) return;
+        const repack = managed.canPackageDXVK();
+        if (!repack && (managed.existing(kind) || (await wrappers(root)).length)) return;
         if (automatic && await files.stat(offerMarker()).catch(() => undefined)) return;
-        const confirm = await api.showDialog('question', createDXVK, {
-          text: descriptions.dxvk + '\n\nDownload DXVK ' + packages.dxvk.version +
-            ' from GitHub and create a disabled mod? Enable DXVK and deploy from Mods to try Vulkan.',
-        }, [{ label: 'Cancel' }, { label: createDXVK }]);
+        const label = repack ? packageDXVK : createDXVK;
+        const confirm = await api.showDialog('question', label, {
+          text: repack ? 'Create a ZIP from the verified DXVK files already in Vortex staging?' :
+            descriptions.dxvk + '\n\nDownload DXVK ' + packages.dxvk.version +
+              ' from GitHub and create a disabled mod? Enable DXVK and deploy from Mods to try Vulkan.',
+        }, [{ label: 'Cancel' }, { label }]);
         await files.writeFile(offerMarker(), '1').catch(err => log('warn', 'Could not save DXVK prompt preference', { error: err.message }));
-        if (confirm.action !== createDXVK) return;
+        if (confirm.action !== label) return;
       } else if (result.loader !== 'Missing') return;
       if (!sameProfile()) return;
       await managed.install(kind, root, result);
@@ -180,6 +184,7 @@ function main(context) {
     const graphics = await wrappers(root);
     const dxvk = managed.existing('dxvk');
     if (!graphics.length && !dxvk) buttons.push({ label: createDXVK });
+    if (managed.canPackageDXVK()) buttons.push({ label: packageDXVK });
     const status = dxvk ? 'Manage DXVK on the Mods page' :
       graphics.length ? 'Existing graphics files: ' + graphics.join(', ') : 'Optional';
     const { action } = await api.showDialog('info', 'Just Cause 2 Setup', {
@@ -189,7 +194,7 @@ function main(context) {
     if (action === 'Open Dropzone') return util.opn(path.join(root, 'dropzone'));
     if (action === 'Find Framework') return util.opn(packages.frameworkUrl);
     if (action === installLoader) return fix('loader', root);
-    if (action === createDXVK) return fix('dxvk', root);
+    if (action === createDXVK || action === packageDXVK) return fix('dxvk', root);
     if (action === generatePatch) return fix('patch', root);
     if (action === 'Restore Original') {
       const confirm = await api.showDialog('question', action, {

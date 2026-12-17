@@ -7,6 +7,7 @@ const { pathToFileURL } = require('node:url');
 const yauzl = require('yauzl');
 const sax = require('sax');
 const { categoryId } = require('./categories');
+const { zipName: dxvkZip } = require('./dxvk');
 
 const cache = new Map();
 
@@ -141,6 +142,9 @@ async function fomodAttributes({ download, meta }, state, downloadPathForGame, f
     }
     const category = info.groups.map(group => categoryId(state, group)).find(Boolean);
     const result = { ...info.attributes };
+    if (name.toLowerCase().startsWith(dxvkZip.slice(0, -4).toLowerCase()) && result.name === 'DXVK' &&
+        result.author === 'doitsujin')
+      result.jc2Setup = 'dxvk';
     if (category) result.category = category;
     if (info.cover && !meta?.pictureUrl && !download.modInfo?.pictureUrl && !download.modInfo?.meta?.pictureUrl)
       result.pictureUrl = info.cover;

@@ -23,7 +23,7 @@ Vortex checks Steam libraries, GOG installations and Windows registry entries. T
 ## Optional Vulkan Renderer
 
 1. Close JC2. Accept the optional offer on first activation or choose Check Setup in the Mods toolbar, then Create DXVK Mod. Existing DXGI or Direct3D 10/11 wrappers block setup.
-2. Confirm the download. Vortex checks the [DXVK 3.2.1 release](https://github.com/doitsujin/dxvk/releases/tag/v3.2.1) and the three Win32 DLLs against SHA-256 hashes. The mod starts disabled.
+2. Confirm the download. Vortex checks the [DXVK 3.2.1 release](https://github.com/doitsujin/dxvk/releases/tag/v3.2.1) and the three Win32 DLLs against SHA-256 hashes. Setup imports a JC2 DXVK Win32 ZIP and stages the mod disabled. Use **Package DXVK Mod** in **Check Setup** to package an older managed install of the same release. Older source tarballs already in Downloads can be removed there.
 3. Enable DXVK and deploy. Check for d3d10core.dll, d3d11.dll and dxgi.dll beside JustCause2.exe. Launch JC2 and check menus, overlays and gameplay.
 4. To restore Direct3D, exit JC2, disable DXVK and redeploy. Check that all three files are gone.
 
@@ -79,7 +79,9 @@ Vortex handles fomod/ModuleConfig.xml. Use paths relative to the game folder. Se
 
 Each ZIP supports Vortex and manual installation. For a manual install, extract the game files beside JustCause2.exe. The root INI has the recommended settings. You can skip the fomod folder.
 
-Run `build-fomods.ps1` with PowerShell 7.4, Node 22, CMake and MSVC Win32 to package sibling ASI projects. Use `-Project Wingsuit` to build just one. Choose one configuration per run. `-Configuration Release` offers Diagnostic Logging and defaults it off. Debug and preview packages enable logging and omit the logging choice. Each ZIP appears in the corresponding `releases` folder. Reinstall in Vortex to change installer options.
+Run `build-fomods.ps1` with PowerShell 7.4, Node 22, CMake and MSVC Win32 to package sibling ASI projects. Use `-Project Wingsuit` to build just one. Each ZIP appears in the corresponding `releases` folder. Reinstall in Vortex to change installer options.
+
+Diagnostic Logging starts disabled in release installers. Create an empty `JC2-Diagnostics-On.txt` beside `JustCause2.exe` to preselect Enabled. Preview and Debug installers show Enabled as the required choice.
 
 Supply `-GamePath` with the Steam game directory to include Panau Map Tools and Black Market Improvements (project folder `Black Market Weapon Icons`). Both use Python 3.10+ and ship separate manifests. Use `-Configuration Release -Preview` for optimized previews with logging enabled. The map installer offers a frame rate fix, cursor zoom, wheel inversion, edge panning and Fog of War. Disable Fog of War to choose the zoom limit. Each PDA mod reads its root INI at startup. Select either with `-Project`. Remove old loose PDA bundles before testing.
 
@@ -89,7 +91,7 @@ Recommended choices match the standalone settings. Vanilla marks the original ga
 
 Local ZIPs supply their name, version, author, description and category through `fomod/info.xml`. Use `Groups/element` for the category name. A local PNG, JPEG or WebP in `ModuleConfig.xml` under `moduleImage` supplies the fallback cover. Nexus downloads retain listing metadata. Renaming a ZIP is safe. Reinstall previously added archives to refresh their metadata.
 
-Deploy Asset Composition 0.7.12 or later before installing Wingsuit, Independent Tether or Panau Radio. Their FOMODs require the ASI and `JC2AssetComposition/compose.enabled` and always install the Controls manifests.
+Wingsuit, Independent Tether and Panau Radio always install their controls manifests and declare Asset Composition as a Vortex dependency. Deploy Asset Composition before opening the installer to make Impact Voice and Radar Dots available.
 
 ### Cross-mod dependencies
 
@@ -141,7 +143,7 @@ The extension adds local JC2 categories on activation and after Nexus category r
 Run `npm ci --ignore-scripts` once, then `build.ps1` with PowerShell 7. The offline build writes the support ZIP to releases/. The stylesheet targets the JC2 Nexus tile and thumbnail in Vortex 2.11 using the [Steam library capsule and app icon](https://steamdb.info/app/8190/info/). The game logo remains available as a fallback.
 
 Run node --test test.js with Node 22. Set JC2_STOCK to a clean supported executable, JC2_PACKAGE to an extracted extension directory, JC2_LOADER to the official 9.7.4 Win32 ZIP and JC2_DLL to its extracted dinput8.dll for the simulated deployment tests.
-Set JC2_DXVK to the official dxvk-3.2.1.tar.gz to test Vulkan staging and deployment guards.
+Set JC2_DXVK to the official dxvk-3.2.1.tar.gz to test Vulkan packaging, staging and deployment guards. Set JC2_7Z to Vortex's bundled 7z.exe to test with the same ZIP tool.
 
 [Extension guide](https://github.com/Nexus-Mods/Vortex/wiki/MODDINGWIKI-Developers-General-Creating-a-game-extension) | [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v9.7.4) | [Loader license](vendor/LICENSE.txt) | [NTCore 4GB Patch](https://ntcore.com/4gb-patch/)
 
@@ -156,7 +158,7 @@ Run from the extension folder with a project cover and the Asset Composition SDK
 
 Use a unique folder name. The starter creates a sibling directory and leaves existing projects alone.
 The starter initializes Git on main. Implement the feature in src/Plugin.cpp and add tests in tests/Smoke.cpp.
-Keep the first choice in each fomod.json group in sync with the INI and C++ defaults.
+Keep the default choice in each `fomod.json` group in sync with the INI and C++ defaults. The fourth group entry can specify a zero-based `preferred` index when the default appears later in the list.
 Use only Just Cause 2 screenshots or official Just Cause 2 images for covers. Add gameplay checks to INSTALL.md before distribution.
 
 ### Cover artwork

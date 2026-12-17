@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs').promises;
 const { plan, install, marker } = require('./installer');
 const { scan } = require('./scan');
-const { dependencyReducer, deployedFiles } = require('./fomod-dependencies');
+const { dependencyReducer, deployedFiles, diagnosticsMarker } = require('./fomod-dependencies');
 const patch = require('./patch');
 const { headers, enable } = require('./pe');
 const { inspectLaunch, watchLaunches } = require('./launch-diagnostics');
@@ -403,7 +403,7 @@ test('FOMOD dependencies include only present deployment files and loader-visibl
   }
   for (const file of [
     'scripts/Radio.asi', 'JC2AssetComposition/compose.enabled', 'dropzone/skins/Sky.dds',
-    'dropzone/extra/Effects.ee', 'dropzone/Unmanaged.dds',
+    'dropzone/extra/Effects.ee', 'dropzone/Unmanaged.dds', diagnosticsMarker,
   ]) await fs.writeFile(path.join(root, file), '');
   const files = await deployedFiles(root, [
     { files: [
@@ -418,11 +418,13 @@ test('FOMOD dependencies include only present deployment files and loader-visibl
   assert.deepEqual(Object.keys(files).sort(), [
     'dropzone/extra/effects.ee', 'dropzone/skins/sky.dds', 'dropzone\\extra\\effects.ee',
     'dropzone\\skins\\sky.dds', 'jc2assetcomposition/compose.enabled', 'jc2assetcomposition\\compose.enabled',
-    'radio.asi', 'scripts/radio.asi', 'scripts\\radio.asi',
+    'radio.asi', 'scripts/radio.asi', 'scripts\\radio.asi', diagnosticsMarker.toLowerCase(),
   ].sort());
   assert.equal(files['dropzone/skins/sky.dds'].modId, 'sky');
   assert.equal(files['dropzone/extra/effects.ee'].isNative, true);
   assert.equal(files['radio.asi'], files['scripts/radio.asi']);
+  await fs.unlink(path.join(root, diagnosticsMarker));
+  assert.equal((await deployedFiles(root, []))[diagnosticsMarker.toLowerCase()], undefined);
   const put = dependencyReducer.reducers.JC2_SET_FOMOD_FILES;
   const bethesda = { 'fo4.esm': { isNative: true } };
   const before = { pluginList: bethesda, pluginInfo: { example: true } };
@@ -725,13 +727,28 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
         assert.equal(file, pkg.name);
         assert.equal(mode, 'never');
         assert.equal(options.allowInstall, false);
-        if (existing) callback({ name: 'AlreadyDownloaded', downloadId: 'downloaded' });
-        else callback(null, 'downloaded');
+        const downloadId = pkg === packages.dxvk ? 'dxvkRaw' : 'downloaded';
+        if (existing) callback({ name: 'AlreadyDownloaded', downloadId });
+        else callback(null, downloadId);
       } else if (name === 'start-install-download') {
         assert.equal(args[0], 'downloaded');
         mods.loader = { id: 'loader', installationPath: 'loader', attributes: {}, archiveId: args[0] };
         fs.mkdir(path.join(staging, 'loader')).then(() =>
           fs.copyFile(process.env.JC2_DLL, path.join(staging, 'loader/dinput8.dll'))).then(() => done(null, 'loader'), done);
+      } else if (name === 'import-downloads') {
+        const [[archive], callback, silent] = args;
+        assert.equal(silent, true);
+        const localPath = path.basename(archive);
+        fs.copyFile(archive, path.join(dir, localPath)).then(() => {
+          state.persistent.downloads.files.dxvkZip = { state: 'finished', localPath, game: [game.id] };
+          callback(['dxvkZip']);
+        }, () => callback([]));
+      } else if (name === 'remove-download') {
+        assert.equal(args[0], 'dxvkRaw');
+        fs.unlink(path.join(dir, packages.dxvk.name)).then(() => {
+          delete state.persistent.downloads.files.dxvkRaw;
+          done(null);
+        }, done);
       } else if (name === 'create-mod') {
         mods[args[1].id] = args[1];
         done(null);
@@ -765,8 +782,17 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
       state.persistent.categories[gameId] ??= {};
       state.persistent.categories[gameId][id] = value;
     }, setModAttribute: (_, id, key, value) => () => mods[id].attributes[key] = value,
+      setModArchiveId: (_, id, archiveId) => () => mods[id].archiveId = archiveId,
       setModEnabled: (_, id, enabled) => () => profile.modState[id] = { enabled } },
     util: { DataInvalid: Error, ProcessCanceled: Error, getVortexPath: () => dir,
+      SevenZip: class {
+        add(archive, files) {
+          const sevenZip = process.env.JC2_7Z;
+          const args = sevenZip ? ['a', archive, ...files] :
+            ['-a', '-cf', archive, '-C', path.dirname(files[0]), ...files.map(file => path.basename(file))];
+          require('node:child_process').execFileSync(sevenZip || 'tar', args);
+        }
+      },
       getManifest: async () => ({ targetPath: dir, files: [{ relPath: 'dropzone/radio.dds', source: 'radio' }] }),
       UserCanceled: class extends Error {}, opn: url => opened = url },
   };
@@ -1021,16 +1047,27 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   await action();
   assert.equal(downloads, before.downloads);
   confirmDXVK = true;
-  record.localPath = packages.dxvk.name;
-  const dxvkArchive = path.join(dir, record.localPath);
+  const dxvkSource = { ...record, localPath: packages.dxvk.name };
+  state.persistent.downloads.files.dxvkRaw = dxvkSource;
+  const dxvkArchive = path.join(dir, dxvkSource.localPath);
   await fs.writeFile(dxvkArchive, 'invalid');
   await assert.rejects(action(), /verification failed/);
   const dxvkId = 'jc2-dxvk-' + packages.dxvk.version;
   assert.equal(mods[dxvkId], undefined);
   if (process.env.JC2_DXVK) {
     await fs.copyFile(process.env.JC2_DXVK, dxvkArchive);
+    dxvkSource.modInfo = { jc2SetupSource: 'dxvk' };
     await action();
     const dxvk = mods[dxvkId];
+    assert.equal(dxvk.archiveId, 'dxvkZip');
+    await assert.rejects(fs.stat(dxvkArchive), { code: 'ENOENT' });
+    const download = state.persistent.downloads.files.dxvkZip;
+    const zipMetadata = await extract({ download });
+    assert.equal(zipMetadata.name, 'DXVK');
+    assert.equal(zipMetadata.author, 'doitsujin');
+    assert.equal(zipMetadata.version, packages.dxvk.version);
+    assert.equal(zipMetadata.jc2Setup, 'dxvk');
+    assert.ok((await extractImage({ download })).pictureUrl);
     assert.equal(dxvk.attributes.jc2Setup, 'dxvk');
     assert.equal(dxvk.attributes.category, '25');
     assert.equal(dxvk.attributes.version, packages.dxvk.version);
@@ -1054,6 +1091,17 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
       assert.equal(patch.hash(await fs.readFile(path.join(source, file))), hash);
       await assert.rejects(fs.stat(path.join(dir, file)), { code: 'ENOENT' });
     }
+    delete dxvk.archiveId;
+    delete state.persistent.downloads.files.dxvkZip;
+    await fs.unlink(path.join(dir, download.localPath));
+    profile.modState[dxvkId] = { enabled: true };
+    choice = 'Package DXVK Mod';
+    const beforeRepack = downloads;
+    await action();
+    assert.equal(dxvk.archiveId, 'dxvkZip');
+    assert.equal(downloads, beforeRepack);
+    assert.equal(profile.modState[dxvkId].enabled, true);
+    assert.equal(deployments, before.deployments);
     await hooks['will-deploy-single-mod'](game.id, dxvkId, true);
     profile.modState[dxvkId] = { enabled: true };
     await fs.writeFile(wrapper, 'custom wrapper');

@@ -4,9 +4,11 @@ const { promisify } = require('util');
 const gunzip = promisify(require('zlib').gunzip);
 const { hash } = require('./patch');
 const { dxvk } = require('./packages.json');
+const { writePackage, file } = require('./fomod-package');
 
 const names = Object.keys(dxvk.files);
 const conflicts = [...names, 'd3d10.dll', 'd3d10_1.dll'];
+const zipName = 'JC2-DXVK-Win32-' + dxvk.version + '.zip';
 
 async function wrappers(root) {
   return (await fs.readdir(root)).filter(file => conflicts.includes(file.toLowerCase()));
@@ -33,11 +35,19 @@ async function extract(archive) {
   return files;
 }
 
-async function validate(stage, root) {
+async function readStage(stage) {
+  const files = {};
   for (const file of names) {
-    if (hash(await fs.readFile(path.join(stage, file))) !== dxvk.files[file])
+    const data = await fs.readFile(path.join(stage, file));
+    if (hash(data) !== dxvk.files[file])
       throw new Error('DXVK changed. Remove the mod and run Check Setup again.');
+    files[file] = data;
   }
+  return files;
+}
+
+async function validate(stage, root) {
+  await readStage(stage);
   for (const file of await wrappers(root)) {
     const expected = dxvk.files[file.toLowerCase()];
     if (!expected || hash(await fs.readFile(path.join(root, file))) !== expected)
@@ -45,4 +55,17 @@ async function validate(stage, root) {
   }
 }
 
-module.exports = { wrappers, extract, validate };
+async function packageZip(sevenZip, folder, files, description) {
+  const contents = path.join(folder, 'contents');
+  await fs.mkdir(contents);
+  await Promise.all(names.map(name => fs.writeFile(path.join(contents, name), files[name])));
+  writePackage(contents, 'DXVK', '<requiredInstallFiles>' + names.map(name => file(name)).join('') +
+    '</requiredInstallFiles>', { author: 'doitsujin', version: dxvk.version, description, category: 'Performance' },
+  'fomod\\cover.png');
+  await fs.copyFile(path.join(__dirname, 'artwork', 'dxvk-cover.png'), path.join(contents, 'fomod', 'cover.png'));
+  const output = path.join(folder, zipName);
+  await sevenZip.add(output, [...names, 'fomod'].map(name => path.join(contents, name)));
+  return output;
+}
+
+module.exports = { wrappers, extract, readStage, validate, packageZip, zipName };

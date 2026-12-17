@@ -4,6 +4,7 @@ const { framework } = require('./installer');
 
 const update = 'JC2_SET_FOMOD_FILES';
 const owner = 'jc2FomodFile';
+const diagnosticsMarker = 'JC2-Diagnostics-On.txt';
 
 // Vortex's XML installer reads this existing session slice through its plugin delegate.
 const dependencyReducer = {
@@ -51,6 +52,7 @@ async function deployedFiles(root, manifests) {
   }));
   const marker = framework + '/compose.enabled';
   if (!candidates.has(marker.toLowerCase())) add(marker.split('/'));
+  if (!candidates.has(diagnosticsMarker.toLowerCase())) add([diagnosticsMarker]);
 
   const result = Object.create(null);
   const list = [...candidates.values()];
@@ -75,4 +77,4 @@ async function deployedFiles(root, manifests) {
   return result;
 }
 
-module.exports = { dependencyReducer, deployedFiles, update };
+module.exports = { dependencyReducer, deployedFiles, diagnosticsMarker, update };
