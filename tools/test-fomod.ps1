@@ -24,7 +24,7 @@ try {
     }
     if ($Unified) {
         $plugins = @($zip.Entries | Where-Object FullName -Like '*.asi')
-        $pda = $info.fomod.Name -in @('Panau Map Tools', 'Black Market Improvements', 'Black Market Weapon Icons')
+        $pda = $info.fomod.Name -in @('Panau Map Tools', 'Black Market Improvements', 'Black Market Weapon Icons', 'Cut Content Dialogue', 'Cut Content Vehicles')
         if (!$pda -and ($plugins.Count -ne 1 -or $plugins[0].Name -ne $plugins[0].FullName)) {
             throw 'Expected one ASI at the root'
         }
@@ -32,6 +32,18 @@ try {
                      elseif ($pda) { 'JC2' + $info.fomod.Name.Replace(' ', '') + '.ini' }
                      else { [IO.Path]::ChangeExtension($plugins[0].Name, '.ini') }
         $requiredFiles = $xml.SelectNodes('/config/requiredInstallFiles/file')
+        if ($requiredFiles | Where-Object destination -Like '*.jc2settings.json') {
+            if ((!$pda -and ($plugins.Count -ne 1 -or !$requiredFiles.Where({ $_.destination -eq $plugins[0].Name }))) -or
+                $xml.SelectSingleNode('/config/installSteps') -or $xml.SelectSingleNode('/config/conditionalFileInstalls') -or
+                ($requiredFiles | Where-Object destination -Like '*.ini') -or $info.fomod.Version.EndsWith('-preview')) {
+                throw 'Expected a single release with settings managed in game'
+            }
+            if ($info.fomod.Name -eq 'Panau Map Tools' -and !$info.SelectSingleNode('/fomod/Requires[@name="JC2 Asset Composition"]')) {
+                throw 'Missing Asset Composition mod rule'
+            }
+            Write-Output "Validated $Archive"
+            return
+        }
         $requiredPlugin = @($requiredFiles | Where-Object {
             $_.source -eq $plugins[0].Name -and $_.destination -eq $plugins[0].Name
         })

@@ -57,5 +57,25 @@
       "Background": "#0B2220"
     },
     "Output": "Vortex Extension/artwork/dxvk-cover.png"
+  },
+  "Quick Save": {
+    "Source": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/8190/ss_644559365e5b261daaedaf8809f27f0beeda979b.1920x1080.jpg?t=1796387795",
+    "SHA256": "2E591FF97B326C685613B4690330F08AC028AF0ADB83FCA82A83EB810553447A",
+    "Options": {
+      "Top": "QUICK",
+      "Bottom": "SAVE",
+      "Caption": "Save and load with one key"
+    },
+    "Output": "Quick Save/artwork/cover.png"
+  },
+  "Graphics Options": {
+    "Source": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/8190/ss_99b24792c4e2da969651e1c18563b11f3ebc603c.1920x1080.jpg?t=1796387795",
+    "SHA256": "04BB334CFE0CC63D32063E0851DDEDA7F38903850CAA52A35CCB7087F469BE20",
+    "Options": {
+      "Top": "GRAPHICS",
+      "Bottom": "OPTIONS",
+      "Caption": "Borderless, frame limit and more"
+    },
+    "Output": "Graphics Options/artwork/cover.png"
   }
 }

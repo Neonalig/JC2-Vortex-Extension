@@ -9,6 +9,7 @@ const { ensureCategories } = require('./categories');
 const { fomodAttributes, localThumbnails } = require('./fomod-info');
 const { dependencyReducer, deployedFiles, update: updateFomodFiles } = require('./fomod-dependencies');
 const { watchLaunches } = require('./launch-diagnostics');
+const { preserveLegacySettings } = require('./mod-settings');
 const packages = require('./packages.json');
 const { wrappers } = require('./dxvk');
 
@@ -222,7 +223,7 @@ function main(context) {
     localThumbnails(api, covers(), active);
     managed = setupMods(api, { selectors, actions, util, log }, covers());
     launches = watchLaunches(api, () => active() ? location() : undefined,
-      () => util.getVortexPath('userData'), util.opn, log);
+      () => util.getVortexPath('userData'), util.opn, log, actions);
     let deploymentGeneration = 0;
     let pendingDependencies;
     function clearDependencies() {
@@ -285,6 +286,7 @@ function main(context) {
       if (gameId !== id || !root || !active() ||
           (info?.profileId && info.profileId !== selectors.activeProfile(api.getState())?.id)) return;
 
+      await preserveLegacySettings(root, selectors.activeProfile(api.getState())?.id);
       await refreshDependencies();
     });
     const addCategories = gameId => {
@@ -320,6 +322,21 @@ function main(context) {
       api.onAsync(event, async profileId => {
         const profile = selectors.profileById(api.getState(), profileId);
         if (profile?.gameId === id) {
+          const root = location();
+          if (root && /^[A-Za-z0-9_-]{1,64}$/.test(profile.id)) {
+            const marker = path.join(root, 'JC2AssetComposition', 'profile.txt');
+            const framework = await files.stat(path.join(root, 'JC2AssetComposition.asi')).catch(() => undefined);
+            if (event === 'did-deploy' && framework?.isFile()) {
+              await files.mkdir(path.dirname(marker), { recursive: true });
+              await files.writeFile(marker + '.tmp', profile.id + '\n', 'ascii');
+              await files.rename(marker + '.tmp', marker);
+            } else if (event === 'did-purge') {
+              const previous = await files.readFile(marker, 'utf8').catch(() => '');
+              if (previous.trim() === profile.id) await files.unlink(marker).catch(err => {
+                if (err.code !== 'ENOENT') throw err;
+              });
+            }
+          }
           if (event === 'did-deploy') registerRequirements(profile);
           clearDependencies();
           await refreshDependencies();

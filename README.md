@@ -4,6 +4,9 @@
 
 Adds Just Cause 2 game support to Vortex for Steam and GOG. Detects installations, deploys loose mods and ASI plugins, and checks the loader, 4 GB patch and Asset Composition setup.
 
+Asset Composition 0.8.0 and later saves Mods menu preferences separately for each deployed Vortex profile. Switching profiles and deploying selects the corresponding preferences.
+Install the extension update before upgrading the mods to carry over legacy INI and audio slider preferences for the active profile.
+
 1. Drop the extension ZIP on **Extensions** and restart Vortex.
 2. Find **Just Cause 2** under **Games** and choose **Manage**.
 3. Select **Check Setup** before installing mods from the **Mods** page.

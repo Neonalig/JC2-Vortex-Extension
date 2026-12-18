@@ -1,11 +1,7 @@
 # Mod Title
 
-Exit Just Cause 2. Deploy Asset Composition 0.7.15 or later first. Install a Win32 ASI loader that calls InitializeASI on Steam 1.0.0.2.
-Install the ZIP in Vortex or copy PluginId.asi and PluginId.ini beside JustCause2.exe.
-Remove both files to uninstall.
+Install Asset Composition 0.9.8 or later and deploy the ZIP through Vortex. Open **Mods** in the main or pause menu, choose Mod Title, accept changes and restart JC2. Settings are saved per profile.
 
 ## Test
 
-Set Logging=1 and launch the game. Check PluginId.log for the version and enabled status.
-Set Enabled=0 and restart. Check for disabled status. Restore Enabled=1.
-Preview builds always log.
+Enable Diagnostic Logging and restart. Check PluginId.log for the version and enabled status. Disable the mod, restart and verify its disabled status.

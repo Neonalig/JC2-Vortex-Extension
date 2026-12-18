@@ -1,5 +1,6 @@
 #include <Windows.h>
 #include "JC2Logging.h"
+#include "JC2Settings.h"
 #include "JC2Startup.h"
 #include <filesystem>
 
@@ -27,7 +28,7 @@ extern "C" __declspec(dllexport) void __cdecl InitializeASI()
     if (!length || length >= MAX_PATH)
         return;
     const auto root = std::filesystem::path(exe).parent_path();
-    const auto ini = root / L"PluginId.ini";
+    const auto ini = jc2::SettingsFile(root, "mod.id");
     const auto image = reinterpret_cast<const BYTE*>(GetModuleHandleW(nullptr));
     const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
     const bool supported = dos && dos->e_magic == IMAGE_DOS_SIGNATURE &&
@@ -48,5 +49,5 @@ extern "C" __declspec(dllexport) void __cdecl InitializeASI()
         // TODO: Install gameplay callbacks and return their result.
         return true;
     }))
-        jc2::logging::Write(logPath, "Could not schedule startup. Check Asset Composition 0.7.15 or later.");
+        jc2::logging::Write(logPath, "Could not schedule startup. Check Asset Composition 0.9.8 or later.");
 }

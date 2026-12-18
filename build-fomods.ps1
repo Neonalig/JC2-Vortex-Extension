@@ -1,11 +1,10 @@
 #Requires -Version 7.4
 param(
     [ValidatePattern('^[A-Za-z][A-Za-z0-9]*( [A-Za-z0-9]+)*$')]
-    [string[]]$Project = @('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist','Vehicle Camera Modes','Vehicle Impacts','Vehicle Hijacking','Hoverboard','Spawn Helper','Panau Radio','Asset Composition','UI Tweaks'),
-    [ValidateSet('Release', 'Debug')]
-    [string]$Configuration,
+    [string[]]$Project = @('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist','Vehicle Camera Modes','Vehicle Impacts','Vehicle Hijacking','Hoverboard','Spawn Helper','Panau Radio','Asset Composition','UI Tweaks','Cut Content Black Market','Cut Content Combat','Cut Content Movement','Cut Content Transport','Cut Content World'),
+    [ValidateSet('Release')]
+    [string]$Configuration = 'Release',
     [string]$GamePath,
-    [switch]$Preview,
     [string]$Schema
 )
 
@@ -13,13 +12,12 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
 if (-not $Configuration) {
-    throw 'Choose one build configuration with -Configuration Debug or -Configuration Release.'
+    throw 'Choose the Release configuration.'
 }
 
 $schemaPath = if ($Schema) { (Resolve-Path -LiteralPath $Schema).Path }
 function Publish-Fomod($repo, $run, $name, $packageVersion) {
     New-Item -ItemType Directory -Force "$repo/releases" | Out-Null
-    if ($Preview -or $Configuration -eq 'Debug') { $packageVersion += '-preview' }
     $zip = "$run/$name-$packageVersion.zip"
     $package = "$run/package"
     node "$PSScriptRoot/tools/fomod.js" $repo "$run/stage" $package $name $packageVersion
@@ -35,14 +33,25 @@ $pda = @{
 }
 if ($GamePath) {
     $GamePath = (Resolve-Path -LiteralPath $GamePath).Path
-    if (!$PSBoundParameters.ContainsKey('Project')) { $Project += $pda.Keys }
+    if (!$PSBoundParameters.ContainsKey('Project')) { $Project += $pda.Keys + @('Cut Content Dialogue','Cut Content Vehicles') }
 }
 Push-Location (Split-Path $PSScriptRoot)
 try {
     foreach ($repo in $Project) {
+        if ($repo -in @('Cut Content Dialogue','Cut Content Vehicles')) {
+            if (!$GamePath) { throw "Supply -GamePath for $repo." }
+            $builder = if ($repo -eq 'Cut Content Dialogue') { 'Build-Dialogue.py' } else { 'Build-Vehicles.py' }
+            $archive = python -B "$repo/$builder" --game $GamePath | Select-Object -Last 1
+            & "$PSScriptRoot/tools/test-fomod.ps1" -Archive $archive -Schema $schemaPath -Unified
+            Write-Output $archive
+            continue
+        }
         if ($repo -eq 'Black Market Improvements') { $repo = 'Black Market Weapon Icons' }
+        if ($repo -in @('Asset Composition','Panau Map Tools') -and $Configuration -ne 'Release') {
+            throw "$repo uses one Release build with in-game diagnostic settings."
+        }
         $custom = Test-Path -LiteralPath "$repo/fomod.json"
-        if (!$custom -and $repo -notin @('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist','Vehicle Camera Modes','Panau Radio','Asset Composition','Panau Map Tools','Black Market Weapon Icons','UI Tweaks')) {
+        if (!$custom -and $repo -notin @('Independent Tether','Parachute Momentum Fix','Wingsuit','Mesh Crash Fix','Falling Control','Grapple Aim Assist','Vehicle Camera Modes','Panau Radio','Asset Composition','Panau Map Tools','Black Market Weapon Icons','UI Tweaks','Cut Content World')) {
             throw "Unknown project $repo. New projects need fomod.json."
         }
         $build = "$repo/build/vortex-$($Configuration.ToLowerInvariant())"
@@ -54,14 +63,11 @@ try {
         if ($repo -eq 'Black Market Weapon Icons') {
             $configure += "-DJC2_GAME_PATH:PATH=$GamePath"
         }
-        if ($repo -ne 'Black Market Weapon Icons') {
-            $configure += "-DJC2_PREVIEW=$($Preview -or $Configuration -eq 'Debug')"
-        }
         if ($repo -eq 'Vehicle Camera Modes') {
             $configure += '-DCMAKE_MODULE_LINKER_FLAGS_DEBUG=/DEBUG /PDBALTPATH:JC2VehicleCameraModes.pdb'
         }
         $configure += '-DBUILD_TESTING=ON'
-        if ($repo -eq 'Asset Composition') {
+        if ($repo -in @('Asset Composition','Cut Content World')) {
             if (!$env:VCPKG_ROOT) { throw 'Set VCPKG_ROOT to build Asset Composition.' }
             $zlib = "$env:VCPKG_ROOT/packages/zlib_x86-windows-static-md"
             $json = "$env:VCPKG_ROOT/packages/nlohmann-json_x86-windows-static-md/share/nlohmann_json"

@@ -94,15 +94,26 @@ async function iniSection(file, section) {
 
 async function selectContributions(root, mod) {
   if (mod.settings === undefined) return mod.contributions;
-  const { file, section, flags, choices = {}, requires = {} } = mod.settings;
+  const { file, section, flags, choices = {}, requires = {}, defaults = {} } = mod.settings;
   const token = name => typeof name === 'string' && /^\w+$/.test(name);
   const object = value => value && typeof value === 'object' && !Array.isArray(value);
   if (!token(file) || !file.startsWith('JC2') || !token(section) || !object(flags) ||
       !object(choices) || !object(requires) || !object(mod.contributions)) throw new Error('Invalid settings');
   const names = Object.keys(flags).sort();
-  if (!names.length || names.some(name => !token(name) || typeof flags[name] !== 'boolean'))
+  if (names.some(name => !token(name) || typeof flags[name] !== 'boolean'))
     throw new Error('Invalid INI flags');
-  const values = await iniSection(path.join(root, file + '.ini'), section);
+  const frameworkPath = path.join(root, framework);
+  const marker = await fs.readFile(path.join(frameworkPath, 'profile.txt'), 'utf8').catch(err => {
+    if (err.code === 'ENOENT') return '';
+    throw err;
+  });
+  const profile = marker.split(/\r?\n/, 1)[0];
+  const selected = path.join(frameworkPath, 'config', /^[A-Za-z0-9_-]{1,64}$/.test(profile) ? profile : 'default', mod.id + '.ini');
+  const saved = await fs.stat(selected).catch(err => {
+    if (err.code === 'ENOENT') return undefined;
+    throw err;
+  });
+  const values = await iniSection(saved?.isFile() ? selected : path.join(root, file + '.ini'), section);
   const enabled = new Set(names.filter(name => values.get(name.toLowerCase()) ?? flags[name]));
   for (const [name, dependency] of Object.entries(requires)) {
     if (!names.includes(name) || !names.includes(dependency)) throw new Error('Invalid flag dependency');
@@ -115,7 +126,7 @@ async function selectContributions(root, mod) {
     const options = choices[name];
     if (!token(name) || !Array.isArray(options) || !options.length ||
         !options.every(Number.isInteger)) throw new Error('Invalid INI choices');
-    key += String(Math.max(0, options.indexOf(values.get(name.toLowerCase())))).padStart(String(options.length - 1).length, '0');
+    key += String(Math.max(0, options.indexOf(values.get(name.toLowerCase()) ?? defaults[name]))).padStart(String(options.length - 1).length, '0');
   }
   if (!Object.hasOwn(mod.contributions, key)) throw new Error('Missing settings variant ' + key);
   return mod.contributions[key];
@@ -131,7 +142,26 @@ async function manifestAssets(root, folder, mod) {
         !Array.isArray(operations) || !operations.length)
       throw new Error('Invalid contribution');
     const name = path.win32.basename(asset);
-    assets.push(name);
+    const target = { name, compatible: [] };
+    assets.push(target);
+    if (schema === 'jc2.asset-delta/1') {
+      if (!/^[a-z0-9_.-]+\.(bin|eez|pal)$/.test(asset) || operations.length !== 1) throw new Error('Invalid asset delta target');
+      const edit = operations[0];
+      if (edit.op !== 'patch-asset' || !/^[a-f0-9]{64}$/.test(edit.payload_sha256) ||
+          !/^[a-f0-9]{64}$/.test(edit.expect_sha256) || !Array.isArray(edit.sources) || !edit.sources.length)
+        throw new Error('Invalid asset delta');
+      const stat = await fs.lstat(path.join(folder, mod.id, edit.payload_sha256 + '.bin'));
+      if (!stat.isFile() || !stat.size) throw new Error('Invalid asset delta payload');
+      const variants = edit.loose ?? [];
+      const hex = value => typeof value === 'string' && /^(?:[a-f0-9]{2}){1,1024}$/.test(value);
+      if (!Array.isArray(variants) || variants.length > 8 || variants.some(item =>
+          !/^[a-f0-9]{64}$/.test(item.expect_sha256) || !Array.isArray(item.replace) ||
+          !item.replace.length || item.replace.length > 16 || item.replace.some(replacement =>
+            !hex(replacement.before) || !hex(replacement.after))))
+        throw new Error('Invalid compatible loose asset recipe');
+      target.compatible = variants.map(item => item.expect_sha256);
+      continue;
+    }
     if (schema !== 'jc2.blz/1') {
       if (!asset.includes('/')) throw new Error('Expected jc2.blz/1 for ' + asset);
       continue;
@@ -142,7 +172,8 @@ async function manifestAssets(root, folder, mod) {
     const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
     for (const edit of operations) {
       const { op, member, expect_sha256: expected, payload_sha256: payload = expected } = edit;
-      if (!['replace-member', 'replace-block'].includes(op) || typeof member !== 'string' ||
+      if (!['replace-member', 'replace-block', 'patch-member', 'patch-block'].includes(op) ||
+          (op.startsWith('patch-') && !Object.hasOwn(edit, 'payload_sha256')) || typeof member !== 'string' ||
           !/^[ -~]+$/.test(member) || !digest(expected) || !digest(payload))
         throw new Error('Invalid BLZ operation');
       const stat = await fs.lstat(path.join(directory, payload + '.bin'));
@@ -180,7 +211,7 @@ async function scan(root) {
   const ac = path.join(root, framework);
   const enabled = (await names(ac)).includes('compose.enabled');
   const ids = new Map();
-  const targets = new Set();
+  const targets = new Map();
   const folder = path.join(ac, 'mods');
   const manifests = (await entries(folder)).filter(e => e.isFile() && e.name.endsWith('.jc2mod.json'));
   for (const entry of manifests) {
@@ -192,7 +223,10 @@ async function scan(root) {
       const selected = await manifestAssets(root, folder, mod);
       if (ids.has(mod.id)) issues.push('Duplicate ID ' + mod.id + ': ' + ids.get(mod.id) + ', ' + entry.name);
       ids.set(mod.id, entry.name);
-      for (const name of selected) targets.add(name);
+      for (const target of selected) {
+        if (!targets.has(target.name)) targets.set(target.name, []);
+        targets.get(target.name).push(target.compatible);
+      }
     } catch (err) {
       issues.push(entry.name + ': ' + err.message);
     }
@@ -212,8 +246,19 @@ async function scan(root) {
   }
   if (manifests.length && !composer) issues.push('Install JC2 Asset Composition for the deployed manifests.');
   if (manifests.length && composer && !enabled) issues.push('Composition disabled. Check JC2AssetComposition/compose.enabled.');
-  for (const name of targets) {
-    if (assets.has(name)) issues.push('Overrides composition: ' + assets.get(name).join(', '));
+  let compatibleFramework = false;
+  try {
+    const descriptor = JSON.parse(await fs.readFile(path.join(folder, 'jc2.asset-composition.jc2settings.json'), 'utf8'));
+    compatibleFramework = descriptor.assetComposition?.['jc2.asset-delta/1']?.loose === true;
+  } catch {}
+  for (const [name, recipes] of targets) {
+    const loose = assets.get(name);
+    if (!loose) continue;
+    if (composer && enabled && compatibleFramework && loose.length === 1 && recipes.length === 1 && recipes[0].length) {
+      const digest = await fs.readFile(path.join(root, loose[0])).then(hash, () => '');
+      if (recipes[0].includes(digest)) continue;
+    }
+    issues.push('Overrides composition: ' + loose.join(', '));
   }
   await checkArchives(root, issues);
   const { patch, digest, build } = await inspect(root);

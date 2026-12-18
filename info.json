@@ -1,6 +1,6 @@
 {
   "name": "Just Cause 2 Support",
-  "author": "JC2 Modding",
-  "version": "0.1.38",
-  "description": "Steam detection, dropzone conflicts, ASI plugins, Asset Composition and installation checks for Just Cause 2."
+  "author": "Neonalig",
+  "version": "0.1.46",
+  "description": "Steam and GOG support for Just Cause 2, with mod deployment, ASI setup, conflict checks and per-profile mod settings."
 }

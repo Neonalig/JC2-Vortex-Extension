@@ -8,6 +8,7 @@ const { dependencyReducer, deployedFiles, diagnosticsMarker } = require('./fomod
 const patch = require('./patch');
 const { headers, enable } = require('./pe');
 const { inspectLaunch, watchLaunches } = require('./launch-diagnostics');
+const { preserveLegacySettings } = require('./mod-settings');
 
 async function fixture(t) {
   await fs.mkdir('build', { recursive: true });
@@ -16,6 +17,33 @@ async function fixture(t) {
   await fs.writeFile(path.join(dir, 'JustCause2.exe'), 'unknown');
   return dir;
 }
+
+test('legacy settings migrate once into the matching Vortex profile', async t => {
+  const root = await fixture(t);
+  const framework = path.join(root, 'JC2AssetComposition');
+  const map = path.join(root, 'JC2PanauMapTools');
+  await fs.mkdir(framework);
+  await fs.mkdir(map);
+  await fs.writeFile(path.join(framework, 'profile.txt'), 'one\n');
+  await fs.writeFile(path.join(root, 'JC2AssetComposition.ini'), '[Composition]\nLogging=Errors\n');
+  await fs.writeFile(path.join(root, 'JC2PanauMapTools.ini'), '[Map]\nFogOfWar=0\nFastTravel=0\n');
+  await fs.writeFile(path.join(map, 'FastTravel.ini'), '[Map]\nFastTravel=1\n');
+  await fs.writeFile(path.join(map, 'RooftopMarkers.ini'), '[Map]\nRooftopMarkers=0\n');
+  await fs.writeFile(path.join(framework, 'slider-jc2.panau-radio-VOLUME.txt'), '37');
+  await fs.writeFile(path.join(root, 'JC2Wingsuit.ini'), '[Wingsuit]\nEnabled=1\n[WingsuitBooster]\nEnabled=0\n');
+  await preserveLegacySettings(root, 'two');
+  await assert.rejects(fs.stat(path.join(framework, 'config')), { code: 'ENOENT' });
+  await preserveLegacySettings(root, 'one');
+  const config = path.join(framework, 'config', 'one');
+  const saved = path.join(config, 'jc2.panau-map-tools.ini');
+  assert.equal(await fs.readFile(saved, 'utf8'), '[Map]\r\nfogofwar=0\r\nfasttravel=0\r\nrooftopmarkers=0\r\n');
+  assert.equal(await fs.readFile(path.join(config, 'jc2.asset-composition.ini'), 'utf8'), '[Composition]\r\nlogging=Errors\r\n');
+  assert.equal(await fs.readFile(path.join(config, 'slider-jc2.panau-radio-VOLUME.txt'), 'utf8'), '37');
+  assert.equal(await fs.readFile(path.join(config, 'jc2.wingsuit.ini'), 'utf8'), '[Wingsuit]\nEnabled=1\n[WingsuitBooster]\nEnabled=0\n');
+  await fs.writeFile(saved, '[Map]\nFogOfWar=1\n');
+  await preserveLegacySettings(root, 'one');
+  assert.equal(await fs.readFile(saved, 'utf8'), '[Map]\nFogOfWar=1\n');
+});
 
 test('launch diagnostics report fresh JC2 evidence and the Steam startup exit', async t => {
   const root = await fixture(t);
@@ -86,10 +114,19 @@ test('cold Steam handoff waits for the game, reports a timeout and hands trackin
   const processes = new Set();
   let change, pending, dialog;
   let now = Date.now();
-  const game = { 'justcause2.exe': { started: now } };
+  const key = 'justcause2.exe';
+  let game = { [key]: { started: now } };
+  const actions = {
+    setToolRunning: (exePath, started, exclusive) => ({ type: 'running', exePath, started, exclusive }),
+    setToolPid: (exePath, pid, exclusive) => ({ type: 'pid', exePath, pid, exclusive }),
+  };
   const api = {
     events: { on() {} },
     getState: () => ({ session: { base: { toolsRunning: game } } }),
+    store: { dispatch: action => {
+      if (action.type === 'running') game[key] = { exePath: action.exePath, started: action.started, exclusive: action.exclusive };
+      if (action.type === 'pid') game[key].pid = action.pid;
+    } },
     onStateChange: (_, callback) => change = callback,
     sendNotification: notice => notices.push(notice),
     dismissNotification() {},
@@ -99,7 +136,7 @@ test('cold Steam handoff waits for the game, reports a timeout and hands trackin
   t.mock.method(global, 'setTimeout', (fn, delay) => pending = { fn, delay });
   t.mock.method(global, 'clearTimeout', timer => { if (pending === timer) pending = undefined; });
   const { prepareLaunch: prepare } = watchLaunches(api, () => root, () => root, null,
-    (_, message) => assert.fail(message), name => processes.has(name));
+    (_, message) => assert.fail(message), actions, name => processes.has(name) ? { processID: 123 } : undefined);
   assert.equal(await prepare(root, 'gog'), undefined);
   processes.add('steam.exe');
   assert.equal(await prepare(root, 'steam'), undefined);
@@ -120,13 +157,24 @@ test('cold Steam handoff waits for the game, reports a timeout and hands trackin
   assert.match(dialog, /No new JC2 crash dump/);
   assert.match(dialog, /Steam sign-in/);
   await prepare(root, 'steam');
+  game = {};
   processes.add('justcause2.exe');
   pending.fn();
   assert.equal(pending, undefined);
-  game['justcause2.exe'].started = now;
+  assert.equal(game[key].pid, 123);
+  assert.equal(game[key].started, now);
+  assert.equal(game[key].exePath, path.join(root, 'JustCause2.exe'));
   change(game, {});
   await pending.fn();
   assert.match(notices[1].message, /closed shortly/);
+
+  now += 20_000;
+  await prepare(root, 'steam');
+  game = { [key]: { pid: 123, exclusive: true } };
+  pending.fn();
+  assert.equal(game[key].started, now);
+  assert.equal(game[key].pid, 123);
+  assert.equal(pending, undefined);
 });
 
 test('first-chance captures only accompany other exit evidence after a long session', async t => {
@@ -545,6 +593,15 @@ test('scan selects the installed BLZ variant by sorted flags, dependencies and n
   const selected = (await scan(root)).report;
   assert.doesNotMatch(selected, /test\.jc2mod/);
   assert.match(selected, /Overrides composition: dropzone\\pda\.blz/);
+  const profile = path.join(root, 'JC2AssetComposition/config/profile-one');
+  await fs.mkdir(profile, { recursive: true });
+  await fs.writeFile(path.join(root, 'JC2AssetComposition/profile.txt'), 'profile-one\n');
+  await fs.writeFile(path.join(profile, 'jc2.map.ini'), '[Map]\nCloserZoom=0\nFogOfWar=0\nInvertWheel=1\nZoomSensitivity=400\n');
+  assert.doesNotMatch((await scan(root)).report, /Overrides composition|test\.jc2mod/);
+  edit.operations[0].op = 'patch-block';
+  await fs.writeFile(path.join(root, 'JC2AssetComposition/profile.txt'), 'profile-two\n');
+  await fs.writeFile(file, JSON.stringify(mod));
+  assert.match((await scan(root)).report, /Overrides composition: dropzone\\pda\.blz/);
   delete mod.settings.choices;
   delete mod.settings.requires;
   mod.contributions = { '0111': [edit] };
@@ -581,6 +638,38 @@ test('reports manual collisions, missing dependencies, duplicate IDs and shadowe
   assert.doesNotMatch(report, /generated/);
   await assert.rejects(patch.prepare(dir, false));
   assert.deepEqual(await fs.readFile(path.join(dir, 'JustCause2.exe'), 'utf8'), 'unknown');
+});
+
+test('compatible loose asset recipes only suppress exact matching overrides', async t => {
+  const root = await fixture(t);
+  const mods = path.join(root, 'JC2AssetComposition', 'mods');
+  const folder = path.join(mods, 'test.loose');
+  await fs.mkdir(folder, { recursive: true });
+  await fs.mkdir(path.join(root, 'dropzone'));
+  await fs.writeFile(path.join(root, 'JC2AssetComposition.asi'), '');
+  await fs.writeFile(path.join(root, 'JC2AssetComposition', 'compose.enabled'), '');
+  const descriptor = path.join(mods, 'jc2.asset-composition.jc2settings.json');
+  await fs.writeFile(descriptor, JSON.stringify({ assetComposition: { 'jc2.asset-delta/1': { loose: true } } }));
+  const payload = patch.hash(Buffer.from('test patch'));
+  await fs.writeFile(path.join(folder, payload + '.bin'), 'test patch');
+  const original = Buffer.from('known override');
+  const file = path.join(root, 'dropzone', 'heatspawn.bin');
+  await fs.writeFile(file, original);
+  await fs.writeFile(path.join(mods, 'test.jc2mod.json'), JSON.stringify({
+    id: 'test.loose', version: 1, contributions: [{
+      asset: 'heatspawn.bin', schema: 'jc2.asset-delta/1', operations: [{
+        op: 'patch-asset', sources: [{ hash: 1 }], expect_sha256: 'b'.repeat(64),
+        payload_sha256: payload, loose: [{ expect_sha256: patch.hash(original),
+          replace: [{ before: '6b6e6f776e', after: '6e6577' }] }]
+      }]
+    }]
+  }));
+  assert.doesNotMatch((await scan(root)).report, /Overrides composition/);
+  await fs.writeFile(descriptor, JSON.stringify({ modVersion: '99.0.0' }));
+  assert.match((await scan(root)).report, /Overrides composition/);
+  await fs.writeFile(descriptor, JSON.stringify({ assetComposition: { 'jc2.asset-delta/1': { loose: true } } }));
+  await fs.writeFile(file, 'unknown override');
+  assert.match((await scan(root)).report, /Overrides composition/);
 });
 
 test('archive checks detect shared entries, incomplete pairs and bad offsets', async t => {

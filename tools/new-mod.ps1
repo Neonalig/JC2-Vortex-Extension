@@ -11,14 +11,15 @@ $coverPath = (Resolve-Path -LiteralPath $Cover).Path
 node "$PSScriptRoot/fomod.js" --check-cover $coverPath
 $root = New-Item -ItemType Directory -Path "$PSScriptRoot/../../$Name"
 $id = 'JC2' + $Name.Replace(' ', '')
+$settingsId = 'jc2.' + $Name.ToLowerInvariant().Replace(' ', '-')
 foreach ($dir in 'src','tests','artwork') {
     New-Item -ItemType Directory "$root/$dir" | Out-Null
 }
 Copy-Item -LiteralPath $coverPath -Destination "$root/artwork/cover.png"
 Copy-Item "$PSScriptRoot/../LICENSE" "$root/LICENSE"
 foreach ($file in Get-ChildItem "$PSScriptRoot/template" -File -Recurse -Force) {
-    $relative = [IO.Path]::GetRelativePath("$PSScriptRoot/template", $file.FullName).Replace('PluginId', $id)
-    (Get-Content -Raw -LiteralPath $file.FullName).Replace('PluginId', $id).Replace('Mod Title', $Name) |
+    $relative = [IO.Path]::GetRelativePath("$PSScriptRoot/template", $file.FullName).Replace('PluginId', $id).Replace('mod.id', $settingsId)
+    (Get-Content -Raw -LiteralPath $file.FullName).Replace('PluginId', $id).Replace('mod.id', $settingsId).Replace('Mod Title', $Name) |
         Set-Content -LiteralPath "$root/$relative" -NoNewline
 }
 $config = Get-Content "$root/fomod.json" -Raw | ConvertFrom-Json

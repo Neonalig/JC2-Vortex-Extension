@@ -1,6 +1,7 @@
 {
-  "requires": { "JC2 Asset Composition": ">=0.7.15" },
+  "requires": {
+    "JC2 Asset Composition": ">=0.9.8"
+  },
   "category": "",
-  "description": "",
-  "pages": {}
+  "description": ""
 }

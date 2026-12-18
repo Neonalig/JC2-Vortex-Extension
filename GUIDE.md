@@ -153,12 +153,12 @@ Run from the extension folder with a project cover and the Asset Composition SDK
 
 ```powershell
 ./tools/new-mod.ps1 -Name 'Example Mod' -Cover ./artwork/cover.png -Category Movement -Description 'Example movement controls.'
-./build-fomods.ps1 -Project 'Example Mod' -Configuration Release
+./build-fomods.ps1 -Project 'Example Mod'
 ```
 
 Use a unique folder name. The starter creates a sibling directory and leaves existing projects alone.
 The starter initializes Git on main. Implement the feature in src/Plugin.cpp and add tests in tests/Smoke.cpp.
-Keep the default choice in each `fomod.json` group in sync with the INI and C++ defaults. The fourth group entry can specify a zero-based `preferred` index when the default appears later in the list.
+Declare settings in the `.jc2settings.json` descriptor for the in-game Mods menu. Keep its defaults in sync with the C++ defaults.
 Use only Just Cause 2 screenshots or official Just Cause 2 images for covers. Add gameplay checks to INSTALL.md before distribution.
 
 ### Cover artwork
@@ -173,10 +173,9 @@ if ((Get-FileHash $photo).Hash -ne $entry.SHA256) { throw 'Unexpected screenshot
 $options = $entry.Options
 ./tools/new-cover.ps1 -Source $photo -Output (Join-Path .. $entry.Output) @options
 ```
-The shared builder runs CTest and checks the installer combinations. Add -Preview for forced logging.
+The shared builder runs CTest and packages a Release build. Diagnostic logging is a setting in the Mods menu.
 
-The template requires Asset Composition 0.7.15. Register gameplay setup through `jc2::ScheduleStartup`, recurring window work through `jc2::WatchWindow` and background polling through `jc2::WorkerScheduler`. Keep early registration for code needed to load game assets or protect startup. See the SDK in the Asset Composition repository.
+The template requires Asset Composition 0.9.8. Register gameplay setup through `jc2::ScheduleStartup`, recurring window work through `jc2::WatchWindow` and background polling through `jc2::WorkerScheduler`. Keep early registration for code needed to load game assets or protect startup. See the SDK in the Asset Composition repository.
 
-Declare the minimum framework version in `requires` in fomod.json.
-Set `manifest` to true for a staged .jc2mod.json file. This also adds the framework dependency.
-Set `assets` to true to install additional files from staged subfolders. Stage only runtime files in those folders.
+Declare the minimum framework version in `frameworkVersion` in the settings descriptor. The packager adds it to the installer requirements.
+Install a .jc2mod.json manifest and other runtime files under `JC2AssetComposition/mods` from CMake. The package contains every staged file, so stage no INI or INSTALL.md.

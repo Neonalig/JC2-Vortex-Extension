@@ -13,7 +13,12 @@ def stage_variants(builder, game, stage, mod, stock):
     if mod == "jc2.black-market-weapon-icons":
         output = stage.parent / "pda.blz"
         output.write_bytes(tool["build"](game, None))
-        stage_blz(stock, output, stage, mod)
+        stage_blz(stock, output, stage, mod, patches=True)
+        path = stage / "JC2AssetComposition/mods" / (mod + ".jc2mod.json")
+        manifest = json.loads(path.read_text())
+        manifest["settings"] = {"file": "JC2BlackMarketWeaponIcons", "section": "Icons", "flags": {"Enabled": True}}
+        manifest["contributions"] = {"0": [], "1": manifest["contributions"]}
+        path.write_text(json.dumps(manifest, separators=(",", ":")) + "\n")
         return
     defaults = dict(sorted(tool["DEFAULTS"].items()))
     stem, section = ("JC2PanauMapTools", "Map")
@@ -21,7 +26,8 @@ def stage_variants(builder, game, stage, mod, stock):
     payload = target / mod
     payload.mkdir(parents=True)
     choices = {}
-    modes = tool["SHRINK_MODES"]
+    initial_mode = tool["DEFAULT_SHRINK_MODE"]
+    modes = (initial_mode, *(mode for mode in tool["SHRINK_MODES"] if mode != initial_mode))
     for bits, mode in product(product("01", repeat=len(defaults)), modes):
         settings = dict(zip(defaults, (bit == "1" for bit in bits), strict=True))
         if settings["FogOfWar"] and not settings["CloserZoom"]:
@@ -32,12 +38,12 @@ def stage_variants(builder, game, stage, mod, stock):
         scratch.mkdir()
         output = scratch / "pda.blz"
         output.write_bytes(tool["build"](game, None, settings))
-        stage_blz(stock, output, scratch, mod)
+        stage_blz(stock, output, scratch, mod, patches=True)
         folder = scratch / "JC2AssetComposition" / "mods"
         entries = json.loads((folder / (mod + ".jc2mod.json")).read_bytes())["contributions"]
         for entry in entries:
             for op in entry["operations"]:
-                data = (folder / mod / (op["expect_sha256"] + ".bin")).read_bytes()
+                data = (folder / mod / (op["payload_sha256"] + ".bin")).read_bytes()
                 digest = sha256(data).hexdigest()
                 op["payload_sha256"] = digest
                 (payload / (digest + ".bin")).write_bytes(data)
@@ -47,12 +53,6 @@ def stage_variants(builder, game, stage, mod, stock):
     options["requires"] = {"FogOfWar": "CloserZoom"}
     manifest = {"version": 1, "id": mod, "settings": options, "contributions": choices}
     (target / (mod + ".jc2mod.json")).write_text(json.dumps(manifest, separators=(",", ":")) + "\n", encoding="utf-8")
-    settings = "".join(f"{key}={int(value)}\n" for key, value in defaults.items())
-    settings += f"; 0 None, 1 Player, 2 Everything\nShrinkIcons={tool['DEFAULT_SHRINK_MODE']}\nShowSAMs=1\n"
-    settings += "; 0 Never, 1 Discovered, 2 Always, 3 With Settlement Targets, 4 100% Completion\nFactionItems=4\nRadarDots=1\n"
-    settings += "SnapToDots=1\nPreciseHover=1\n"
-    settings += "; FastTravel=1\n; RooftopMarkers=1\n"
-    (stage / (stem + ".ini")).write_text(f"[{section}]\n" + settings + "Logging=0\n", encoding="ascii")
 
 
 if __name__ == "__main__":

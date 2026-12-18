@@ -154,11 +154,11 @@ function failedExit(code) {
   return code && !/^0+$/.test(code);
 }
 
-function running(name) {
-  return require('winapi-bindings').GetProcessList().some(p => p.exeFile.toLowerCase() === name);
+function findProcess(name) {
+  return require('winapi-bindings').GetProcessList().find(p => p.exeFile.toLowerCase() === name);
 }
 
-function watchLaunches(api, getRoot, getUserData, open, log, isRunning = running) {
+function watchLaunches(api, getRoot, getUserData, open, log, actions, processFor = findProcess) {
   if (typeof api.onStateChange !== 'function') return;
   const id = 'jc2-launch-diagnostics';
   let last;
@@ -238,7 +238,7 @@ function watchLaunches(api, getRoot, getUserData, open, log, isRunning = running
     if (store && store !== 'steam') return;
     if (!store && !(await entries(root)).some(e => e.name.toLowerCase() === 'steam_api.dll')) return;
     try {
-      if (isRunning('steam.exe')) return;
+      if (processFor('steam.exe')) return;
     } catch (error) {
       log('warn', 'Could not check whether Steam is running', { error: error.message });
       return;
@@ -251,9 +251,17 @@ function watchLaunches(api, getRoot, getUserData, open, log, isRunning = running
     function check() {
       if (getRoot()?.toLowerCase() !== root.toLowerCase()) return clear();
       try {
-        if (isRunning(exe.toLowerCase())) {
+        const process = processFor(exe.toLowerCase());
+        if (process) {
           seen = true;
-          if (api.getState().session.base.toolsRunning?.[exe.toLowerCase()]) return clear();
+          const tracked = api.getState().session.base.toolsRunning?.[exe.toLowerCase()];
+          if (tracked?.pid === process.processID && Number.isFinite(tracked.started)) return clear();
+          if (Number.isInteger(process.processID) && actions?.setToolRunning && actions?.setToolPid) {
+            const game = path.join(root, exe);
+            if (!Number.isFinite(tracked?.started)) api.store.dispatch(actions.setToolRunning(game, start, true));
+            api.store.dispatch(actions.setToolPid(game, process.processID, true));
+            return clear();
+          }
         } else if (seen || Date.now() - start >= steamTimeout) {
           return stoppedGame(root, start, !seen);
         }

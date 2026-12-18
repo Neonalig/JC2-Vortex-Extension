@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "id": "mod.id",
+  "name": "Mod Title",
+  "asi": "PluginId.asi",
+  "section": "General",
+  "frameworkVersion": "0.9.8",
+  "settings": [
+    {
+      "key": "Enabled",
+      "label": "Mod Title",
+      "description": "Enable the mod.",
+      "default": "1",
+      "group": "General",
+      "apply": "restart",
+      "choices": [
+        {"value": "1", "label": "Enabled", "chip": "Recommended", "description": "Enable the mod."},
+        {"value": "0", "label": "Disabled", "chip": "Vanilla", "description": "Disable the mod."}
+      ]
+    },
+    {
+      "key": "Logging",
+      "label": "Diagnostic Logging",
+      "description": "Record diagnostic information in the mod log.",
+      "default": "0",
+      "group": "Diagnostics",
+      "apply": "restart",
+      "choices": [
+        {"value": "0", "label": "Disabled", "chip": "Recommended", "description": "Keep diagnostic logging off."},
+        {"value": "1", "label": "Enabled", "description": "Record diagnostic information."}
+      ]
+    }
+  ]
+}

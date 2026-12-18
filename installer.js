@@ -5,6 +5,7 @@ const loose = new Set(('asb bin blz bmp csv dds eez ee ent flz lod model pfx rbm
 const framework = 'JC2AssetComposition';
 const marker = framework + '\\compose.enabled';
 const manifest = /\.jc2mod\.json(?:\.disabled)?$/i;
+const settings = /\.jc2settings\.json$/i;
 
 function partsOf(source) {
   const parts = source.split(/[\\/]/);
@@ -27,12 +28,12 @@ function target(parts) {
   if (ac >= 0) {
     const dirs = lower.slice(ac + 1);
     if (!dirs.length && file === 'compose.enabled') return marker;
-    if (dirs[0] === 'mods' && ((dirs.length === 1 && manifest.test(file)) ||
+    if (dirs[0] === 'mods' && ((dirs.length === 1 && (manifest.test(file) || settings.test(file))) ||
       (dirs.length === 2 && (ext === 'dds' || /^[a-f0-9]{64}\.bin$/.test(file)))))
       return path.join(framework, ...dirs, file);
     return;
   }
-  if (manifest.test(file)) return path.join(framework, 'mods', file);
+  if (manifest.test(file) || settings.test(file)) return path.join(framework, 'mods', file);
   if (['arc', 'tab'].includes(ext)) {
     if (/^x_.+\.(arc|tab)$/.test(file)) return path.join('archives_win32', file);
     throw new Error('Unsupported archive replacement: ' + file + '. Install only matching x_ archives.');
