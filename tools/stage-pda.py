@@ -14,11 +14,6 @@ def stage_variants(builder, game, stage, mod, stock):
         output = stage.parent / "pda.blz"
         output.write_bytes(tool["build"](game, None))
         stage_blz(stock, output, stage, mod, patches=True)
-        path = stage / "JC2AssetComposition/mods" / (mod + ".jc2mod.json")
-        manifest = json.loads(path.read_text())
-        manifest["settings"] = {"file": "JC2BlackMarketWeaponIcons", "section": "Icons", "flags": {"Enabled": True}}
-        manifest["contributions"] = {"0": [], "1": manifest["contributions"]}
-        path.write_text(json.dumps(manifest, separators=(",", ":")) + "\n")
         return
     defaults = dict(sorted(tool["DEFAULTS"].items()))
     stem, section = ("JC2PanauMapTools", "Map")

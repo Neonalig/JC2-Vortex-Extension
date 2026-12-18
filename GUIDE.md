@@ -158,7 +158,7 @@ Run from the extension folder with a project cover and the Asset Composition SDK
 
 Use a unique folder name. The starter creates a sibling directory and leaves existing projects alone.
 The starter initializes Git on main. Implement the feature in src/Plugin.cpp and add tests in tests/Smoke.cpp.
-Declare settings in the `.jc2settings.json` descriptor for the in-game Mods menu. Keep its defaults in sync with the C++ defaults.
+Declare settings in the `.jc2settings.json` descriptor for the in-game Mods menu. Keep its defaults in sync with the C++ defaults. Use `"control": "key"` for hotkeys (Asset Composition 0.10.0). Put diagnostic settings in the `Diagnostics` group; the menu shows it last. Do not add an `Enabled` setting.
 Use only Just Cause 2 screenshots or official Just Cause 2 images for covers. Add gameplay checks to INSTALL.md before distribution.
 
 ### Cover artwork
@@ -175,7 +175,7 @@ $options = $entry.Options
 ```
 The shared builder runs CTest and packages a Release build. Diagnostic logging is a setting in the Mods menu.
 
-The template requires Asset Composition 0.9.8. Register gameplay setup through `jc2::ScheduleStartup`, recurring window work through `jc2::WatchWindow` and background polling through `jc2::WorkerScheduler`. Keep early registration for code needed to load game assets or protect startup. See the SDK in the Asset Composition repository.
+The template requires Asset Composition 0.10.0. Register gameplay setup through `jc2::ScheduleStartup`, recurring window work through `jc2::WatchWindow` and background polling through `jc2::WorkerScheduler`. Keep early registration for code needed to load game assets or protect startup. See the SDK in the Asset Composition repository.
 
 Declare the minimum framework version in `frameworkVersion` in the settings descriptor. The packager adds it to the installer requirements.
 Install a .jc2mod.json manifest and other runtime files under `JC2AssetComposition/mods` from CMake. The package contains every staged file, so stage no INI or INSTALL.md.

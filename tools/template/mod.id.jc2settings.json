@@ -4,19 +4,17 @@
   "name": "Mod Title",
   "asi": "PluginId.asi",
   "section": "General",
-  "frameworkVersion": "0.9.8",
+  "frameworkVersion": "0.10.0",
   "settings": [
     {
-      "key": "Enabled",
-      "label": "Mod Title",
-      "description": "Enable the mod.",
-      "default": "1",
+      "key": "Hotkey",
+      "label": "Hotkey",
+      "description": "Key that triggers the mod.",
+      "control": "key",
+      "default": "121",
+      "allowNone": true,
       "group": "General",
-      "apply": "restart",
-      "choices": [
-        {"value": "1", "label": "Enabled", "chip": "Recommended", "description": "Enable the mod."},
-        {"value": "0", "label": "Disabled", "chip": "Vanilla", "description": "Disable the mod."}
-      ]
+      "apply": "restart"
     },
     {
       "key": "Logging",
