@@ -1,7 +1,7 @@
 const { author } = require('../info.json');
 
 const mods = {
-  'JC2-Cut-Content-Dialogue': ['Cut Content Dialogue', 'Audio', 'Restore unused civilian reactions and faction introductions.'],
+  'JC2-Cut-Content-Dialogue': ['Cut Content Dialogue', 'Audio', 'Restore unused civilian reactions, faction introductions and dispatch radio.'],
   'JC2-Cut-Content-Vehicles': ['Cut Content Vehicles', 'Vehicles', 'Restore beta-inspired vehicle speed, wheels, paint and patrols.'],
   JC2CutContentWorld: ['Cut Content World', 'World', 'Restore cut world content and challenges.'],
   'JC2-Wingsuit': ['Wingsuit', 'Movement', 'Glide, dive and grapple in a wingsuit with an optional powered booster.'],
