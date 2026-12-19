@@ -16,7 +16,10 @@ async function wrappers(root) {
 
 // Read only the three regular files in the pinned release. Archive paths never reach the filesystem.
 async function extract(archive) {
-  const tar = await gunzip(archive, { maxOutputLength: 64 * 1024 * 1024 });
+  // The pinned release expands to a few MB. The cap stops a damaged or substituted download from exhausting memory.
+  const tar = await gunzip(archive, { maxOutputLength: 64 * 1024 * 1024 }).catch(err => {
+    throw new Error(err.code === 'ERR_BUFFER_TOO_LARGE' ? 'DXVK archive expands beyond 64 MB.' : 'Invalid DXVK archive.');
+  });
   const files = {};
   for (let at = 0; at + 512 <= tar.length && tar[at];) {
     const member = tar.toString('ascii', at, at + 100).split('\0')[0];
