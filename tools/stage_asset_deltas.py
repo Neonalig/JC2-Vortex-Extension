@@ -50,9 +50,9 @@ def stage_manifest(stage, mod, variants, flags, choices, defaults, stem):
 
 def stage_descriptor(stage, mod, name, stem, version, framework_version, fields):
     settings = []
-    for key, label, brief, default, values in fields:
+    for key, label, brief, default, values, *extra in fields:
         settings.append({"key": key, "label": label, "description": brief, "default": str(default),
-                         "apply": "restart", "choices": [
+                         "apply": "restart", **(extra[0] if extra else {}), "choices": [
                              {"value": str(value), "label": title, "description": description,
                               **({"chip": "Recommended"} if value == default else
                                  {"chip": "Vanilla"} if value == 0 else {})}
