@@ -26,7 +26,7 @@ async function readXml(archive, entry, headerOnly = false) {
     if (stack.join('/') === 'fomod/requires') {
       const name = tag.attributes.name?.trim();
       const range = tag.attributes.versionMatch?.trim() || '*';
-      if (name && name.length <= 160 && range.length <= 128) requirements.set(name, range);
+      if (name) requirements.set(name, range);
     }
     if (stack.join('/') === 'config/moduleimage') image = tag.attributes.path;
     text = '';
