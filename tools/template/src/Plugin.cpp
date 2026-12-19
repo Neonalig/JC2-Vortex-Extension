@@ -6,6 +6,8 @@
 
 namespace
 {
+jc2::logging::Live logFile;
+
 bool Supported(const IMAGE_NT_HEADERS32& nt)
 {
     return nt.Signature == IMAGE_NT_SIGNATURE && nt.FileHeader.Machine == IMAGE_FILE_MACHINE_I386 &&
@@ -34,20 +36,13 @@ extern "C" __declspec(dllexport) void __cdecl InitializeASI()
     const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
     const bool supported = dos && dos->e_magic == IMAGE_DOS_SIGNATURE &&
         Supported(*reinterpret_cast<const IMAGE_NT_HEADERS32*>(image + dos->e_lfanew));
-    static wchar_t logPath[MAX_PATH];
-    if (jc2::logging::Enabled(ini.c_str(), L"General"))
-    {
-        const auto log = root / L"PluginId.log";
-        wcscpy_s(logPath, log.c_str());
-        DeleteFileW(log.c_str());
-        jc2::logging::Write(log.c_str(), !supported ? "Mod Title " MOD_VERSION " unsupported executable." :
-            "Mod Title " MOD_VERSION " loaded.");
-    }
+    logFile.Begin((root / L"PluginId.log").c_str(), jc2::logging::Enabled(ini.c_str(), L"General"));
+    logFile.Write(!supported ? "Mod Title " MOD_VERSION " unsupported executable." : "Mod Title " MOD_VERSION " loaded.");
     if (!supported)
         return;
     if (!jc2::ScheduleStartup("PluginId::Install", [] {
         // TODO: Install gameplay callbacks and return their result. Read the key with Hotkey().
         return true;
     }))
-        jc2::logging::Write(logPath, "Could not schedule startup. Check Asset Composition 0.10.0 or later.");
+        logFile.Write("Could not schedule startup. Check Asset Composition 0.10.0 or later.");
 }

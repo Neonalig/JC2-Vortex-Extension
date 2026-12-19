@@ -159,6 +159,7 @@ Run from the extension folder with a project cover and the Asset Composition SDK
 Use a unique folder name. The starter creates a sibling directory and leaves existing projects alone.
 The starter initializes Git on main. Implement the feature in src/Plugin.cpp and add tests in tests/Smoke.cpp.
 Declare settings in the `.jc2settings.json` descriptor for the in-game Mods menu. Keep its defaults in sync with the C++ defaults. Use `"control": "key"` for hotkeys (Asset Composition 0.10.0). Put diagnostic settings in the `Diagnostics` group; the menu shows it last. Do not add an `Enabled` setting.
+To apply settings without a restart, re-read them when `jc2::LiveSettings::Changed()` returns true and toggle the log with `logFile.Enable`. Mark those settings `"apply": "resume"` or `"immediate"`, and startup-only ones `"launch"`. See the Asset Composition README.
 Use only Just Cause 2 screenshots or official Just Cause 2 images for covers. Add gameplay checks to INSTALL.md before distribution.
 
 ### Cover artwork
