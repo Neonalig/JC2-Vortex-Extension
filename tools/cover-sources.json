@@ -77,5 +77,15 @@
       "Caption": "Borderless, frame limit and more"
     },
     "Output": "Graphics Options/artwork/cover.png"
+  },
+  "Vehicle Handling": {
+    "Source": "760/remote/8190/screenshots/20261219181221_1.jpg",
+    "SHA256": "8A7113A5374C4967B75E52A45BCCF76464107434EBC2F0075B384AF10AE9BC19",
+    "Options": {
+      "Top": "VEHICLE",
+      "Bottom": "HANDLING",
+      "Caption": "Progressive keyboard steering"
+    },
+    "Output": "Vehicle Handling/artwork/cover.png"
   }
 }
