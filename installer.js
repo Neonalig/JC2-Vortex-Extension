@@ -28,8 +28,7 @@ function target(parts) {
   if (ac >= 0) {
     const dirs = lower.slice(ac + 1);
     if (!dirs.length && file === 'compose.enabled') return marker;
-    if (dirs[0] === 'mods' && ((dirs.length === 1 && (manifest.test(file) || settings.test(file))) ||
-      (dirs.length === 2 && (ext === 'dds' || /^[a-f0-9]{64}\.bin$/.test(file)))))
+    if (dirs[0] === 'mods' && (dirs.length > 1 || manifest.test(file) || settings.test(file)))
       return path.join(framework, ...dirs, file);
     return;
   }

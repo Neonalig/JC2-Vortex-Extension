@@ -560,7 +560,8 @@ test('loose installation keeps BLZ payloads under the mod ID and INIs at the gam
   const base = 'JC2AssetComposition/mods/jc2.map/';
   assert.ok(plan(['JC2PanauMapTools/settlements.csv']).has('JC2PanauMapTools\\settlements.csv'));
   assert.deepEqual([...plan(['JC2PanauMapTools.ini', 'JC2BlackMarketWeaponIcons.ini', base + file, base + 'other.bin']).keys()],
-    ['jc2panaumaptools.ini', 'jc2blackmarketweaponicons.ini', 'JC2AssetComposition\\mods\\jc2.map\\' + file]);
+    ['jc2panaumaptools.ini', 'jc2blackmarketweaponicons.ini', 'JC2AssetComposition\\mods\\jc2.map\\' + file,
+      'JC2AssetComposition\\mods\\jc2.map\\other.bin']);
 });
 
 test('scan selects the installed BLZ variant by sorted flags, dependencies and numeric choices', async t => {
