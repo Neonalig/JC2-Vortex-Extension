@@ -13,7 +13,7 @@ const mods = {
   'JC2-Vehicle-Camera-Modes': ['Vehicle Camera Modes', 'Vehicles', 'Cycle stock, raised chase and first-person vehicle views.'],
   'JC2-Panau-Radio': ['Panau Radio', 'Audio', 'Tune into live radio stations in vehicles. Requires a station pack.'],
   'JC2-Panau-Radio-Example-Stations': ['Panau Radio Example Stations', 'Audio', 'Music, mixed and talk stations for Panau Radio.', ' Requires Panau Radio.'],
-  'JC2-Panau-Map-Tools': ['Panau Map Tools', 'User Interface', 'Improve map zoom, markers, navigation and fast travel. Configure options in the in-game Mods menu.', ' Requires JC2 Asset Composition 0.8.0 or later.'],
+  'JC2-Panau-Map-Tools': ['Panau Map Tools', 'User Interface', 'Improve map zoom, markers, navigation and fast travel. Configure options in the in-game Mods menu.', ' Requires JC2 Asset Composition 0.11.0 or later.'],
   'JC2-UI-Tweaks': ['UI Tweaks', 'User Interface', 'Add menu shortcuts, wheel scrolling and quick aim.'],
   'JC2-Black-Market-Improvements': ['Black Market Improvements', 'User Interface', 'Show weapon and vehicle types beside the lock.', ' Requires JC2 Asset Composition 0.7.6 or later.'],
   'JC2-Asset-Composition': ['JC2 Asset Composition', 'Frameworks', 'Compose game asset changes, controls, audio sliders and keyboard bindings. Provides the in-game Mods menu and settings SDK.'],
