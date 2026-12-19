@@ -84,7 +84,7 @@
     "Options": {
       "Top": "VEHICLE",
       "Bottom": "IMPROVEMENTS",
-      "Caption": "Steering, seats and speedometer"
+      "Caption": "Steering, horn and speedometer"
     },
     "Output": "Vehicle Improvements/artwork/cover.png"
   }
