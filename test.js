@@ -672,6 +672,38 @@ test('compatible loose asset recipes only suppress exact matching overrides', as
   assert.match((await scan(root)).report, /Overrides composition/);
 });
 
+test('compatible loose asset recipes accept replacements up to 32 KB', async t => {
+  const root = await fixture(t);
+  const mods = path.join(root, 'JC2AssetComposition', 'mods');
+  const folder = path.join(mods, 'test.loose');
+  await fs.mkdir(folder, { recursive: true });
+  await fs.mkdir(path.join(root, 'dropzone'));
+  await fs.writeFile(path.join(root, 'JC2AssetComposition.asi'), '');
+  await fs.writeFile(path.join(root, 'JC2AssetComposition', 'compose.enabled'), '');
+  await fs.writeFile(path.join(mods, 'jc2.asset-composition.jc2settings.json'),
+    JSON.stringify({ assetComposition: { 'jc2.asset-delta/1': { loose: true } } }));
+  const payload = patch.hash(Buffer.from('test patch'));
+  await fs.writeFile(path.join(folder, payload + '.bin'), 'test patch');
+  const original = Buffer.from('known override');
+  await fs.writeFile(path.join(root, 'dropzone', 'heatspawn.bin'), original);
+  const manifest = bytes => JSON.stringify({
+    id: 'test.loose', version: 1, contributions: [{
+      asset: 'heatspawn.bin', schema: 'jc2.asset-delta/1', operations: [{
+        op: 'patch-asset', sources: [{ hash: 1 }], expect_sha256: 'b'.repeat(64),
+        payload_sha256: payload, loose: [{ expect_sha256: patch.hash(original),
+          replace: [{ before: '6b6e6f776e', after: 'ab'.repeat(bytes) }] }]
+      }]
+    }]
+  });
+  const outcome = async () => {
+    try { return (await scan(root)).report; } catch (error) { return error.message; }
+  };
+  await fs.writeFile(path.join(mods, 'test.jc2mod.json'), manifest(32768));
+  assert.doesNotMatch(await outcome(), /Invalid compatible loose asset recipe/);
+  await fs.writeFile(path.join(mods, 'test.jc2mod.json'), manifest(32769));
+  assert.match(await outcome(), /Invalid compatible loose asset recipe/);
+});
+
 test('archive checks detect shared entries, incomplete pairs and bad offsets', async t => {
   const dir = await fixture(t);
   const folder = path.join(dir, 'archives_win32');

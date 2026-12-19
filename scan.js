@@ -153,7 +153,8 @@ async function manifestAssets(root, folder, mod) {
       const stat = await fs.lstat(path.join(folder, mod.id, edit.payload_sha256 + '.bin'));
       if (!stat.isFile() || !stat.size) throw new Error('Invalid asset delta payload');
       const variants = edit.loose ?? [];
-      const hex = value => typeof value === 'string' && /^(?:[a-f0-9]{2}){1,1024}$/.test(value);
+      const hex = value => typeof value === 'string' && value.length > 0 && value.length <= 65536 &&
+        value.length % 2 === 0 && /^[a-f0-9]+$/.test(value);
       if (!Array.isArray(variants) || variants.length > 8 || variants.some(item =>
           !/^[a-f0-9]{64}$/.test(item.expect_sha256) || !Array.isArray(item.replace) ||
           !item.replace.length || item.replace.length > 16 || item.replace.some(replacement =>
