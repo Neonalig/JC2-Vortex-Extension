@@ -87,5 +87,16 @@
       "Caption": "Steering, horn and speedometer"
     },
     "Output": "Vehicle Improvements/artwork/cover.png"
+  },
+  "Combat Tweaks": {
+    "Source": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/8190/ss_726fac86f8c8cf350c7c3019cf5753e8e4a6a958.1920x1080.jpg?t=1796387795",
+    "SHA256": "09685CA83AD9A4B79E6D7498D523439F0ED2E02FFDD8AA8E15F611E721FE60C9",
+    "Options": {
+      "Top": "COMBAT",
+      "Bottom": "TWEAKS",
+      "Caption": "Smarter soldiers, cleaner clears",
+      "X": 300
+    },
+    "Output": "Combat Tweaks/artwork/cover.png"
   }
 }
