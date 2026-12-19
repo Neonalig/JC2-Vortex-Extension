@@ -92,94 +92,55 @@ async function iniSection(file, section) {
   return values;
 }
 
+/** Returns the contribution list a manifest's saved settings select, or undefined when the settings cannot be read. */
 async function selectContributions(root, mod) {
   if (mod.settings === undefined) return mod.contributions;
-  const { file, section, flags, choices = {}, requires = {}, defaults = {} } = mod.settings;
-  const token = name => typeof name === 'string' && /^\w+$/.test(name);
   const object = value => value && typeof value === 'object' && !Array.isArray(value);
-  if (!token(file) || !file.startsWith('JC2') || !token(section) || !object(flags) ||
-      !object(choices) || !object(requires) || !object(mod.contributions)) throw new Error('Invalid settings');
+  if (!object(mod.settings) || !object(mod.contributions)) return;
+  const { file, section, flags, choices = {}, requires = {}, defaults = {} } = mod.settings;
+  if (typeof file !== 'string' || !/^\w+$/.test(file) || typeof section !== 'string' || !object(flags) ||
+      !object(choices) || !object(requires) || !object(defaults)) return;
   const names = Object.keys(flags).sort();
-  if (names.some(name => !token(name) || typeof flags[name] !== 'boolean'))
-    throw new Error('Invalid INI flags');
   const frameworkPath = path.join(root, framework);
   const marker = await fs.readFile(path.join(frameworkPath, 'profile.txt'), 'utf8').catch(err => {
     if (err.code === 'ENOENT') return '';
     throw err;
   });
   const profile = marker.split(/\r?\n/, 1)[0];
-  const selected = path.join(frameworkPath, 'config', /^[A-Za-z0-9_-]{1,64}$/.test(profile) ? profile : 'default', mod.id + '.ini');
-  const saved = await fs.stat(selected).catch(err => {
+  const id = typeof mod.id === 'string' && mod.id && !/[\\/:]|\.\./.test(mod.id) ? mod.id : undefined;
+  const selected = id && path.join(frameworkPath, 'config', /^[A-Za-z0-9_-]{1,64}$/.test(profile) ? profile : 'default', id + '.ini');
+  const saved = selected && await fs.stat(selected).catch(err => {
     if (err.code === 'ENOENT') return undefined;
     throw err;
   });
   const values = await iniSection(saved?.isFile() ? selected : path.join(root, file + '.ini'), section);
   const enabled = new Set(names.filter(name => values.get(name.toLowerCase()) ?? flags[name]));
-  for (const [name, dependency] of Object.entries(requires)) {
-    if (!names.includes(name) || !names.includes(dependency)) throw new Error('Invalid flag dependency');
-  }
   for (const name of enabled) {
     if (Object.hasOwn(requires, name)) enabled.add(requires[name]);
   }
   let key = names.map(name => enabled.has(name) ? '1' : '0').join('');
   for (const name of Object.keys(choices).sort()) {
     const options = choices[name];
-    if (!token(name) || !Array.isArray(options) || !options.length ||
-        !options.every(Number.isInteger)) throw new Error('Invalid INI choices');
+    if (!Array.isArray(options) || !options.length) return;
     key += String(Math.max(0, options.indexOf(values.get(name.toLowerCase()) ?? defaults[name]))).padStart(String(options.length - 1).length, '0');
   }
-  if (!Object.hasOwn(mod.contributions, key)) throw new Error('Missing settings variant ' + key);
   return mod.contributions[key];
 }
 
-async function manifestAssets(root, folder, mod) {
+/**
+ * Lists the asset names a manifest composes and the loose file digests it accepts for each.
+ * @remarks Asset Composition validates manifests. Entries this cannot read are skipped.
+ */
+async function manifestAssets(root, mod) {
   const items = await selectContributions(root, mod);
-  if (!Array.isArray(items) || (!items.length && mod.settings === undefined)) throw new Error('Invalid contributions');
+  if (!Array.isArray(items)) return [];
   const assets = [];
-  for (const { asset, schema, operations } of items) {
-    if (typeof asset !== 'string' || !asset || !/^[a-z0-9_.\/-]+$/.test(asset) ||
-        /(^\/|\/$|\/\/|\.\.)/.test(asset) || typeof schema !== 'string' || !schema ||
-        !Array.isArray(operations) || !operations.length)
-      throw new Error('Invalid contribution');
-    const name = path.win32.basename(asset);
-    const target = { name, compatible: [] };
-    assets.push(target);
-    if (schema === 'jc2.asset-delta/1') {
-      if (!/^[a-z0-9_.-]+\.(bin|eez|pal)$/.test(asset) || operations.length !== 1) throw new Error('Invalid asset delta target');
-      const edit = operations[0];
-      if (edit.op !== 'patch-asset' || !/^[a-f0-9]{64}$/.test(edit.payload_sha256) ||
-          !/^[a-f0-9]{64}$/.test(edit.expect_sha256) || !Array.isArray(edit.sources) || !edit.sources.length)
-        throw new Error('Invalid asset delta');
-      const stat = await fs.lstat(path.join(folder, mod.id, edit.payload_sha256 + '.bin'));
-      if (!stat.isFile() || !stat.size) throw new Error('Invalid asset delta payload');
-      const variants = edit.loose ?? [];
-      const hex = value => typeof value === 'string' && value.length > 0 && value.length <= 65536 &&
-        value.length % 2 === 0 && /^[a-f0-9]+$/.test(value);
-      if (!Array.isArray(variants) || variants.length > 8 || variants.some(item =>
-          !/^[a-f0-9]{64}$/.test(item.expect_sha256) || !Array.isArray(item.replace) ||
-          !item.replace.length || item.replace.length > 16 || item.replace.some(replacement =>
-            !hex(replacement.before) || !hex(replacement.after))))
-        throw new Error('Invalid compatible loose asset recipe');
-      target.compatible = variants.map(item => item.expect_sha256);
-      continue;
-    }
-    if (schema !== 'jc2.blz/1') {
-      if (!asset.includes('/')) throw new Error('Expected jc2.blz/1 for ' + asset);
-      continue;
-    }
-    if (!name.endsWith('.blz') || name.startsWith('.')) throw new Error('Invalid BLZ name');
-    const directory = path.join(folder, mod.id);
-    if (!(await fs.lstat(directory)).isDirectory()) throw new Error('Invalid payload folder');
-    const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
-    for (const edit of operations) {
-      const { op, member, expect_sha256: expected, payload_sha256: payload = expected } = edit;
-      if (!['replace-member', 'replace-block', 'patch-member', 'patch-block'].includes(op) ||
-          (op.startsWith('patch-') && !Object.hasOwn(edit, 'payload_sha256')) || typeof member !== 'string' ||
-          !/^[ -~]+$/.test(member) || !digest(expected) || !digest(payload))
-        throw new Error('Invalid BLZ operation');
-      const stat = await fs.lstat(path.join(directory, payload + '.bin'));
-      if (!stat.isFile() || !stat.size) throw new Error('Invalid BLZ payload for ' + member);
-    }
+  for (const item of items) {
+    if (typeof item?.asset !== 'string' || !item.asset) continue;
+    const operations = item.schema === 'jc2.asset-delta/1' && Array.isArray(item.operations) ? item.operations : [];
+    const compatible = operations.flatMap(edit => Array.isArray(edit?.loose) ? edit.loose : [])
+      .map(variant => variant?.expect_sha256).filter(digest => typeof digest === 'string');
+    assets.push({ name: path.win32.basename(item.asset).toLowerCase(), compatible });
   }
   return assets;
 }
@@ -216,20 +177,20 @@ async function scan(root) {
   const folder = path.join(ac, 'mods');
   const manifests = (await entries(folder)).filter(e => e.isFile() && e.name.endsWith('.jc2mod.json'));
   for (const entry of manifests) {
+    let mod;
     try {
-      const file = path.join(folder, entry.name);
-      const mod = JSON.parse((await fs.readFile(file, 'utf8')).replace(/^\uFEFF/, ''));
-      if (mod.version !== 1 || typeof mod.id !== 'string' || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(mod.id))
-        throw new Error('Expected a v1 manifest with a dotted ID');
-      const selected = await manifestAssets(root, folder, mod);
+      mod = JSON.parse((await fs.readFile(path.join(folder, entry.name), 'utf8')).replace(/^\uFEFF/, ''));
+    } catch {
+      continue;
+    }
+    if (!mod || typeof mod !== 'object') continue;
+    if (typeof mod.id === 'string') {
       if (ids.has(mod.id)) issues.push('Duplicate ID ' + mod.id + ': ' + ids.get(mod.id) + ', ' + entry.name);
       ids.set(mod.id, entry.name);
-      for (const target of selected) {
-        if (!targets.has(target.name)) targets.set(target.name, []);
-        targets.get(target.name).push(target.compatible);
-      }
-    } catch (err) {
-      issues.push(entry.name + ': ' + err.message);
+    }
+    for (const target of await manifestAssets(root, mod).catch(() => [])) {
+      if (!targets.has(target.name)) targets.set(target.name, []);
+      targets.get(target.name).push(target.compatible);
     }
   }
 

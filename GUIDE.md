@@ -52,7 +52,7 @@ Install mod ZIPs on Mods. Use Vortex conflict rules or individual file overrides
 - Choose Variant selects a source for duplicate destinations. The same folder wins for matching option sets. Unique files from all folders still install. Repackage complex optional components separately.
 - Keep each x_ pair together. Check Setup reports shared archive entries. Disable one conflicting pair or use a compatibility patch. Vortex cannot merge packed entries.
 - Move duplicate manual assets outside dropzone with JC2 closed. Reinstall the originals through Vortex for profile support. Purge Mods only removes managed files.
-- The framework handles Controls, keymaps and supported frontend textures at launch. Loose frontend.blz and keymap_keyboard.bin files take priority. Check JC2AssetComposition.log for rejected edits. Generated files stay outside Vortex management.
+- The framework handles Controls, keymaps and supported frontend textures at launch. Loose frontend.blz and keymap_keyboard.bin files take priority. Asset Composition validates manifests. Check JC2AssetComposition.log for rejected manifests and edits. Generated files stay outside Vortex management.
 - Only install trusted plugins. ASI and DLL files run inside the game.
 
 ## Preview checks

@@ -608,9 +608,6 @@ test('scan selects the installed BLZ variant by sorted flags, dependencies and n
   mod.contributions = { '0111': [edit] };
   await fs.writeFile(file, JSON.stringify(mod));
   assert.match((await scan(root)).report, /Overrides composition: dropzone\\pda\.blz/);
-  await fs.writeFile(binary, '');
-  assert.match((await scan(root)).report, /Invalid BLZ payload/);
-  await fs.writeFile(binary, 'payload');
   Object.assign(mod.settings.flags, { A: false, B: false, C: true, D: true, E: true });
   mod.settings.requires = { B: 'A', C: 'B' };
   mod.settings.choices = { First: Array.from({ length: 12 }, (_, i) => i),
@@ -673,36 +670,46 @@ test('compatible loose asset recipes only suppress exact matching overrides', as
   assert.match((await scan(root)).report, /Overrides composition/);
 });
 
-test('compatible loose asset recipes accept replacements up to 32 KB', async t => {
+test('manifests with large or unusual composition data scan without manifest errors', async t => {
   const root = await fixture(t);
   const mods = path.join(root, 'JC2AssetComposition', 'mods');
-  const folder = path.join(mods, 'test.loose');
-  await fs.mkdir(folder, { recursive: true });
+  await fs.mkdir(mods, { recursive: true });
   await fs.mkdir(path.join(root, 'dropzone'));
   await fs.writeFile(path.join(root, 'JC2AssetComposition.asi'), '');
   await fs.writeFile(path.join(root, 'JC2AssetComposition', 'compose.enabled'), '');
   await fs.writeFile(path.join(mods, 'jc2.asset-composition.jc2settings.json'),
     JSON.stringify({ assetComposition: { 'jc2.asset-delta/1': { loose: true } } }));
-  const payload = patch.hash(Buffer.from('test patch'));
-  await fs.writeFile(path.join(folder, payload + '.bin'), 'test patch');
   const original = Buffer.from('known override');
   await fs.writeFile(path.join(root, 'dropzone', 'heatspawn.bin'), original);
-  const manifest = bytes => JSON.stringify({
-    id: 'test.loose', version: 1, contributions: [{
+  const variants = Array.from({ length: 50 }, (_, i) => ({
+    expect_sha256: patch.hash(Buffer.from('variant ' + i)),
+    replace: Array.from({ length: 100 }, (_, j) => ({ before: (j + 256).toString(16), after: 'ab'.repeat(j + 1) })),
+  }));
+  variants.push({ expect_sha256: patch.hash(original), replace: [{ before: '6b6e6f776e', after: 'ab'.repeat(1 << 20) }] });
+  await fs.writeFile(path.join(mods, 'large.jc2mod.json'), JSON.stringify({
+    id: 'test.large', version: 1, contributions: [{
       asset: 'heatspawn.bin', schema: 'jc2.asset-delta/1', operations: [{
-        op: 'patch-asset', sources: [{ hash: 1 }], expect_sha256: 'b'.repeat(64),
-        payload_sha256: payload, loose: [{ expect_sha256: patch.hash(original),
-          replace: [{ before: '6b6e6f776e', after: 'ab'.repeat(bytes) }] }]
-      }]
-    }]
-  });
-  const outcome = async () => {
-    try { return (await scan(root)).report; } catch (error) { return error.message; }
-  };
-  await fs.writeFile(path.join(mods, 'test.jc2mod.json'), manifest(32768));
-  assert.doesNotMatch(await outcome(), /Invalid compatible loose asset recipe/);
-  await fs.writeFile(path.join(mods, 'test.jc2mod.json'), manifest(32769));
-  assert.match(await outcome(), /Invalid compatible loose asset recipe/);
+        op: 'patch-asset', sources: Array.from({ length: 40 }, (_, i) => ({ hash: i + 1 })),
+        expect_sha256: 'b'.repeat(64), payload_sha256: 'c'.repeat(64), loose: variants,
+      }],
+    }],
+  }));
+  await fs.writeFile(path.join(mods, 'unusual.jc2mod.json'), JSON.stringify({
+    id: 'Test Unusual', version: 2, future: { field: true }, contributions: [
+      { asset: 'ui/Custom.BLZ', schema: 'jc2.future/9', operations: [{ op: 'unknown', member: '\u00e9' }] },
+      { asset: 42 }, null, { schema: 'jc2.asset-delta/1', operations: 'odd' },
+      { asset: 'heatspawn.bin', schema: 'jc2.asset-delta/1', operations: [{ loose: [{ expect_sha256: 7 }, null] }] },
+    ],
+  }));
+  await fs.writeFile(path.join(mods, 'settings.jc2mod.json'), JSON.stringify({
+    id: 'test.settings', version: 1, settings: { file: '../escape', section: 7 }, contributions: { 1: [frontendEdit] },
+  }));
+  await fs.writeFile(path.join(mods, 'broken.jc2mod.json'), '{ not json');
+  const { report } = await scan(root);
+  assert.doesNotMatch(report, /large|unusual|settings\.jc2mod|broken|Invalid/);
+  assert.match(report, /Overrides composition: dropzone\\heatspawn\.bin/);
+  await fs.rm(path.join(mods, 'unusual.jc2mod.json'));
+  assert.doesNotMatch((await scan(root)).report, /Overrides composition/);
 });
 
 test('archive checks detect shared entries, incomplete pairs and bad offsets', async t => {
