@@ -154,7 +154,7 @@ async function scan(root) {
     for (const entry of await entries(dir)) {
       const name = entry.name.toLowerCase();
       const file = path.join(dir, entry.name);
-      if (entry.isDirectory() && name !== 'assetcomposition-generated') await walk(file);
+      if (entry.isDirectory() && !/^(jc2)?assetcomposition-generated$/.test(name)) await walk(file);
       if (!entry.isFile() || name === '__folder_managed_by_vortex'
           || /^(separate_files\.(arc|tab)|desktop\.ini|thumbs\.db)$/.test(name)
           || /\.(disabled|vortex_backup)$/.test(name)) continue;
