@@ -24,8 +24,6 @@ function fields(text, section) {
 
 async function preserveLegacySettings(root, profile) {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(profile ?? '')) return;
-  // Asset Composition moves JC2AssetComposition\config into AssetComposition at its next start.
-  if (await fs.stat(path.join(root, 'JC2AssetComposition', 'config')).catch(() => undefined)) return;
   const framework = path.join(root, 'AssetComposition');
   const deployed = (await readIni(path.join(framework, 'profile.txt')))?.trim();
   if (deployed && deployed !== profile) return;

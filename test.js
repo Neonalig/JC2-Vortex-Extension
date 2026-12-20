@@ -621,10 +621,10 @@ test('scan selects the installed BLZ variant by sorted flags, dependencies and n
 
 test('reports manual collisions, missing dependencies, duplicate IDs and shadowed edits', async t => {
   const dir = await fixture(t);
-  for (const folder of ['dropzone/ui', 'dropzone/AssetComposition-generated', 'dropzone/JC2AssetComposition-generated', 'AssetComposition/mods']) {
+  for (const folder of ['dropzone/ui', 'dropzone/AssetComposition-generated', 'AssetComposition/mods']) {
     await fs.mkdir(path.join(dir, folder), { recursive: true });
   }
-  for (const file of ['ui/FrontEnd.blz', 'frontend.blz', 'AssetComposition-generated/frontend.blz', 'JC2AssetComposition-generated/frontend.blz']) {
+  for (const file of ['ui/FrontEnd.blz', 'frontend.blz', 'AssetComposition-generated/frontend.blz']) {
     await fs.writeFile(path.join(dir, 'dropzone', file), '');
   }
   for (const name of ['one', 'two']) {
