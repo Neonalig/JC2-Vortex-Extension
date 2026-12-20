@@ -101,7 +101,7 @@ Each project's `fomod.json` holds its installer metadata, build and cover settin
 | --- | --- |
 | `name` | Mod name in `info.xml`. Defaults to the folder name. |
 | `package` | ZIP name before the version. Defaults to `JC2-` plus the folder name with hyphens. |
-| `category`, `description`, `requires` | Installer metadata. See Cross-mod dependencies. |
+| `category`, `description`, `requires` | Installer metadata. See Cross-mod dependencies. `description` is one or two sentences in printable ASCII, also shown as the Mods menu brief. Leave out the loader, framework and Mods menu sentences: the builder appends them in `info.xml`. |
 | `build.kind` | `cmake` packages the CMake install stage. `pda` also stages PDA payloads from `build.script` under mod id `build.id`. `python` runs `build.script --game <path>`, which prints the ZIP path last. |
 | `build.variants` | PDA only. Stages one payload per setting combination: `file` and `section` of the settings, `choices` naming builder constants (`{ "Key": { "values": "CONST", "default": "CONST" } }`) and `requires` flag pairs. Flags come from the builder's `DEFAULTS`. |
 | `build.needs` | `game` requires `-GamePath`. `vcpkg` requires `VCPKG_ROOT` and links zlib and nlohmann-json statically. |
@@ -152,6 +152,8 @@ Any JC2 FOMOD can use standard XML `fileDependency` checks when JC2 is the activ
 Vortex's deployment manifest supplies the file paths for managed mods. The extension also checks manually installed ASIs in the loader folders and the Asset Composition marker. `Active` means the file is present in that inventory. `Missing` covers undeployed files. A dependency can target files from any mod by path.
 
 The builder uses each mod's artwork/cover.png as the installer image and on every option. The editable PSD stays in the source repo.
+
+The builder also fills the Mods menu detail panel (Asset Composition 0.27.0). It writes `brief` from `description`, `author` from the extension's `info.json` and `cover` into the installed `.jc2settings.json`, and installs a 640 x 360 copy of the cover as `JC2AssetComposition/mods/<id>/cover.png`. Leave these fields out of the source descriptor.
 
 ## Categories
 
