@@ -200,7 +200,91 @@ Record the source, SHA-256 and layout in the project's `fomod.json` `cover` sect
 ```
 The shared builder runs CTest and packages a Release build. Diagnostic logging is a setting in the Mods menu.
 
-The template requires Asset Composition 0.10.0. Register gameplay setup through `jc2::ScheduleStartup`, recurring window work through `jc2::WatchWindow` and background polling through `jc2::WorkerScheduler`. Keep early registration for code needed to load game assets or protect startup. See the SDK in the Asset Composition repository.
+The template requires Asset Composition 0.22.0.
+Use the Asset Composition SDK rather than patching shared code. Each feature is documented in the Asset Composition README:
+
+- Hook manager (`JC2Hooks.h`, 0.20.0): register on a shared hook site with ordering relations instead of patching it.
+- Cheat menu (`JC2Cheats.h`, 0.20.0): add the mod's own page of actions, toggles and values.
+- Runtime choices (`jc2::SetSettingChoices`, 0.18.0): fill a dropdown or toggles setting from installed packs. See Importers.
+- Effects (`JC2Effects.h`, 0.22.0): spawn and move stock particle effects.
+- Live settings (`jc2::LiveSettings`) and the live log (`jc2::logging::Live`): apply settings without a restart.
+ Register gameplay setup through `jc2::ScheduleStartup`, recurring window work through `jc2::WatchWindow` and background polling through `jc2::WorkerScheduler`. Keep early registration for code needed to load game assets or protect startup. See the SDK in the Asset Composition repository.
 
 Declare the minimum framework version in `frameworkVersion` in the settings descriptor. The packager adds it to the installer requirements.
 Install a .jc2mod.json manifest and other runtime files under `JC2AssetComposition/mods` from CMake. The package contains every staged file, so stage no INI or INSTALL.md.
+
+## Importers
+
+An importer turns files from the player's own copy of another game into an installable pack for one of our mods. Make one when the art, sound or data cannot be redistributed. The parent mod ships without it and lists whatever packs are installed.
+
+### Parts
+
+| Part | Where | Role |
+| --- | --- | --- |
+| `ImporterKit.ps1` | `tools/importer-template`, copied unchanged to each `<Project>/importer` | Parent metadata, Steam detection, the game folder prompt, tool downloads, SHA-256 checks, FOMOD, ZIP and the Vortex hand-off |
+| `Import-<Source><Thing>.ps1` | `<Project>/importer` | One importer per source game: reads, verifies, converts, packages |
+| `Import <Thing>.cmd` | `<Project>/importer` | Double-click launcher. With several importers it offers a numbered game choice |
+| `importer.json` | `<Project>/importer` | Tool ZIP contents: `title`, `files`, `info` (parent metadata file name), `readme` (README.txt template); `archive` and `versionFile` only for a legacy name or version |
+| `README.txt` | `<Project>/importer` | Template for the tool ZIP's README. `{name}`, `{version}` and `{package}` are filled in |
+| `Build-ImporterZip.ps1` | `<Project>/importer` | Runs `tools/build-importer.ps1` for the project |
+
+### Steps
+
+1. Find the source files and record each path and the SHA-256 of the verified copy.
+2. Run the starter. It refuses a project that already has an importer folder.
+
+```powershell
+./tools/new-importer.ps1 -Project 'Graphics Options' -Source JC3 -Game 'Just Cause 3' -AppId 225540 `
+    -Marker 'archives_win64/game0.tab' -Thing 'Water Textures' -PackFolder 'JC2AssetComposition/GraphicsOptions/WaterTextures'
+```
+
+3. Fill the TODOs in `Import-<Source><Thing>.ps1`: the source list and the conversion. Put heavy conversion in a C# file loaded with `Add-Type` and list it in `importer.json`.
+4. In the parent mod, list installed packs through a runtime choice (see below).
+5. Run `importer/Build-ImporterZip.ps1`, extract the tool ZIP, run the launcher against the real game, check the pack and decline the Vortex install.
+6. Run `tools/test-importer-kit.ps1` before committing. It fails when a project's kit copy differs from the canonical one. `build-importer.ps1` refuses to package a drifted copy.
+
+To change the kit, edit `tools/importer-template/ImporterKit.ps1`, copy it to every `<Project>/importer` and rerun each importer.
+
+### Naming
+
+| Item | Name |
+| --- | --- |
+| Script | `Import-<Source><Thing>.ps1`, such as `Import-JC3WaterTextures.ps1` |
+| Launcher | `Import <Thing>.cmd`, such as `Import Water Textures.cmd` |
+| Title line | `<Parent> - <Source> <Thing> Importer` |
+| Generated pack | `<package>-<Source>-<Thing>-<version>.zip`, with the parent's package and version |
+| Pack folder | `<PackFolder>/<Source>`, the pack ID as the last folder |
+| Tool ZIP | `<package>-<title>-<version>.zip`, from `importer.json` `title` |
+
+### Prompts and output
+
+Follow the sample importer's order. Every prompt has a parameter, and `-Unattended` takes the defaults or fails with the parameter to supply.
+
+1. Resolve the output path first, so a clash fails before any work.
+2. Print the title line, then ask `<Game> folder [<detected>]`. Enter takes the detected folder; a number picks from the listed installs.
+3. Print one line per step (`Converting the JC3 water textures...`), `[n/N] <item>` per item and a `Write-Progress` bar for long loops.
+4. Ask before downloading a tool: `Download <tool> from GitHub? [y/N]`. Pin the URL and SHA-256.
+5. End with `Built the <Source> <thing> ZIP.` and the path, then the kit's Vortex hand-off: `Send the ZIP to Vortex? [y/N]`.
+
+Errors are terminating `throw`s with a full sentence naming the fix, such as `Supply -Jc3Path to choose a supported Just Cause 3 installation.` The launcher pauses so the error stays on screen.
+
+### Metadata
+
+`build-importer.ps1` writes the `info` file (`<Parent>.json`) into the tool ZIP with the parent's name, package, version, author and category. The importer reads it with `Read-ImporterInfo` and passes it to `Write-PackFomod`:
+
+- Name `<Parent> - <Source> <Thing>`, the parent's author, version and category.
+- `Requires` the parent at its current version or later.
+- The parent's cover, which the tool ZIP carries as `cover.png`.
+- Description: what the pack holds and the requirement sentence.
+
+A tool ZIP version always matches its parent's version. Rebuild it with every parent release.
+
+### Pack attribute and runtime choices
+
+Each pack folder holds a descriptor naming the pack, such as `pack.json` with `id`, `name`, `version` and `source`, or `pack.ini` with `[Pack] Name=`. Packs install side by side, one folder each.
+
+The parent mod scans its pack folder at startup and passes the packs to `jc2::SetSettingChoices` for a `"choices": "runtime"` dropdown, as Vehicle Improvements' Speedometer Style and Panau Radio's Radio Theme do, or a `toggles` setting, as Panau Radio's Station Packs do. Use `staticChoices` for packs the parent ships. A saved pack that is later uninstalled shows as Unavailable; fall back to a shipped pack.
+
+### Packaging
+
+The tool ZIP holds the files in `importer.json`, `ImporterKit.ps1`, the parent metadata file, `cover.png`, `LICENSE` and `README.txt`. It goes in the parent's `releases/` folder and is a tool, not a mod: the README says so. Generated packs contain the player's game files and are never published. Keep `build/` inside each importer Git-ignored for test output.

@@ -32,5 +32,5 @@ extern "C" __declspec(dllexport) void __cdecl InitializeASI()
         // TODO: Install gameplay callbacks and return their result. Read the key with Hotkey().
         return true;
     }))
-        logFile.Write("Could not schedule startup. Check Asset Composition 0.10.0 or later.");
+        logFile.Write("Could not schedule startup. Check Asset Composition 0.22.0 or later.");
 }

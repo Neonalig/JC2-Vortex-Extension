@@ -4,7 +4,7 @@
   "name": "Mod Title",
   "asi": "PluginId.asi",
   "section": "General",
-  "frameworkVersion": "0.10.0",
+  "frameworkVersion": "0.22.0",
   "settings": [
     {
       "key": "Hotkey",
