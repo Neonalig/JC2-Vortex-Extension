@@ -191,6 +191,14 @@ Declare settings in the `.jc2settings.json` descriptor for the in-game Mods menu
 To apply settings without a restart, re-read them when `jc2::LiveSettings::Changed()` returns true and toggle the log with `logFile.Enable`. Mark those settings `"apply": "resume"` or `"immediate"`, and startup-only ones `"launch"`. See the Asset Composition README.
 Use only Just Cause 2 screenshots or official Just Cause 2 images for covers. Add gameplay checks to INSTALL.md before distribution.
 
+Use the Asset Composition SDK rather than patching shared code. Each feature is documented in the Asset Composition README:
+
+- Hook manager (`JC2Hooks.h`, 0.20.0): register on a shared hook site with ordering relations instead of patching it.
+- Cheat menu (`JC2Cheats.h`, 0.20.0): add the mod's own page of actions, toggles and values.
+- Runtime choices (`jc2::SetSettingChoices`, 0.18.0): fill a dropdown or toggles setting from installed packs. See Importers.
+- Effects (`JC2Effects.h`, 0.22.0): spawn and move stock particle effects.
+- Live settings (`jc2::LiveSettings`) and the live log (`jc2::logging::Live`): apply settings without a restart.
+
 ### Cover artwork
 
 Record the source, SHA-256 and layout in the project's `fomod.json` `cover` section, then run tools/new-cover.ps1 to lay out a 1280 x 720 PNG. Local Steam screenshot paths start inside the account's userdata folder. Steam store screenshots come from app 8190. `options` takes `Top`, `Bottom`, `Caption`, and optionally `Label`, `Accent`, `Background`, `Scale`, `X` and `Y`, in pixels on the cover. `output` defaults to `artwork/cover.png`.
@@ -200,15 +208,7 @@ Record the source, SHA-256 and layout in the project's `fomod.json` `cover` sect
 ```
 The shared builder runs CTest and packages a Release build. Diagnostic logging is a setting in the Mods menu.
 
-The template requires Asset Composition 0.22.0.
-Use the Asset Composition SDK rather than patching shared code. Each feature is documented in the Asset Composition README:
-
-- Hook manager (`JC2Hooks.h`, 0.20.0): register on a shared hook site with ordering relations instead of patching it.
-- Cheat menu (`JC2Cheats.h`, 0.20.0): add the mod's own page of actions, toggles and values.
-- Runtime choices (`jc2::SetSettingChoices`, 0.18.0): fill a dropdown or toggles setting from installed packs. See Importers.
-- Effects (`JC2Effects.h`, 0.22.0): spawn and move stock particle effects.
-- Live settings (`jc2::LiveSettings`) and the live log (`jc2::logging::Live`): apply settings without a restart.
- Register gameplay setup through `jc2::ScheduleStartup`, recurring window work through `jc2::WatchWindow` and background polling through `jc2::WorkerScheduler`. Keep early registration for code needed to load game assets or protect startup. See the SDK in the Asset Composition repository.
+The template requires Asset Composition 0.22.0. Register gameplay setup through `jc2::ScheduleStartup`, recurring window work through `jc2::WatchWindow` and background polling through `jc2::WorkerScheduler`. Keep early registration for code needed to load game assets or protect startup. See the SDK in the Asset Composition repository.
 
 Declare the minimum framework version in `frameworkVersion` in the settings descriptor. The packager adds it to the installer requirements.
 Install a .jc2mod.json manifest and other runtime files under `JC2AssetComposition/mods` from CMake. The package contains every staged file, so stage no INI or INSTALL.md.
@@ -224,7 +224,7 @@ An importer turns files from the player's own copy of another game into an insta
 | `ImporterKit.ps1` | `tools/importer-template`, copied unchanged to each `<Project>/importer` | Parent metadata, Steam detection, the game folder prompt, tool downloads, SHA-256 checks, FOMOD, ZIP and the Vortex hand-off |
 | `Import-<Source><Thing>.ps1` | `<Project>/importer` | One importer per source game: reads, verifies, converts, packages |
 | `Import <Thing>.cmd` | `<Project>/importer` | Double-click launcher. With several importers it offers a numbered game choice |
-| `importer.json` | `<Project>/importer` | Tool ZIP contents: `title`, `files`, `info` (parent metadata file name), `readme` (README.txt template); `archive` and `versionFile` only for a legacy name or version |
+| `importer.json` | `<Project>/importer` | Tool ZIP contents: `title`, `files`, `info` (parent metadata file name), `readme` (README.txt template), and `versionFile` when CMake reads the version from a file |
 | `README.txt` | `<Project>/importer` | Template for the tool ZIP's README. `{name}`, `{version}` and `{package}` are filled in |
 | `Build-ImporterZip.ps1` | `<Project>/importer` | Runs `tools/build-importer.ps1` for the project |
 
