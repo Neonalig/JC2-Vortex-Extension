@@ -163,6 +163,77 @@ function Resolve-ImportOutput([string]$Path, [switch]$AllowExisting) {
     return $fullPath
 }
 
+# Runs $Script once per item, at most $Limit at a time, and emits one result per item in item order:
+# @{ Item; Output; Error }, where Error is the terminating error or $null. Each runspace dot-sources $Scripts, then
+# gets the variables of the calling function and its script. Host, warning and verbose output is replayed in item
+# order once the item finishes. Items share the variables' objects: keep per-item state and scratch files apart.
+function Invoke-ImportParallel(
+    [object[]]$Items, [scriptblock]$Script, [string[]]$Scripts, [string]$Activity, [int]$Limit = [Environment]::ProcessorCount
+) {
+    $automatic = 'args', 'input', 'MyInvocation', 'PSBoundParameters', 'PSCmdlet', 'PSCommandPath', 'PSScriptRoot',
+        'Error', 'LASTEXITCODE', 'Matches', 'PWD', 'foreach', 'switch', 'this', '_', 'PSItem', 'StackTrace'
+    $variables = @{}
+    foreach ($scope in 'Script', 1) {
+        foreach ($variable in Get-Variable -Scope $scope) {
+            if ($variable.Name -in $automatic -or
+                $variable.Options -band ([Management.Automation.ScopedItemOptions]'ReadOnly, Constant, AllScope')) { continue }
+            $variables[$variable.Name] = $variable.Value
+        }
+    }
+    $worker = {
+        param($__item, $__variables, $__scripts, $__body)
+        Set-StrictMode -Version Latest
+        $ErrorActionPreference = 'Stop'
+        foreach ($__script in $__scripts) { . $__script }
+        foreach ($__name in $__variables.Keys) {
+            $__value = $__variables[$__name]
+            # A script block runs in the runspace that made it, so rebuild it here.
+            if ($__value -is [scriptblock]) { $__value = [scriptblock]::Create($__value.ToString()) }
+            Set-Variable -Name $__name -Value $__value
+        }
+        $ProgressPreference = 'SilentlyContinue'
+        $__output = [Collections.Generic.List[object]]::new()
+        $__failure = $null
+        try {
+            & ([scriptblock]::Create($__body)) $__item *>&1 | ForEach-Object { $__output.Add($_) }
+        } catch { $__failure = $_ }
+        [pscustomobject]@{ Output = $__output; Error = $__failure }
+    }.ToString()
+    $pool = [RunspaceFactory]::CreateRunspacePool(1, [Math]::Max(1, $Limit))
+    $pool.Open()
+    $jobs = @()
+    try {
+        foreach ($item in $Items) {
+            $shell = [PowerShell]::Create()
+            $shell.RunspacePool = $pool
+            $null = $shell.AddScript($worker).AddArgument($item).AddArgument($variables).AddArgument($Scripts).AddArgument($Script.ToString())
+            $jobs += [pscustomobject]@{ Item = $item; Shell = $shell; Handle = $shell.BeginInvoke() }
+        }
+        foreach ($job in $jobs) {
+            while (-not $job.Handle.AsyncWaitHandle.WaitOne(500)) {
+                $done = @($jobs | Where-Object { $_.Handle.IsCompleted }).Count
+                Write-Progress -Activity $Activity -Status "$done of $($jobs.Count) finished" -PercentComplete (100 * $done / $jobs.Count)
+            }
+            $result = $job.Shell.EndInvoke($job.Handle)[0]
+            $job.Shell.Dispose()
+            $output = foreach ($record in $result.Output) {
+                switch ($record) {
+                    { $_ -is [Management.Automation.InformationRecord] } { Write-Host $_.MessageData; break }
+                    { $_ -is [Management.Automation.WarningRecord] } { Write-Warning $_.Message; break }
+                    { $_ -is [Management.Automation.VerboseRecord] } { Write-Verbose $_.Message; break }
+                    { $_ -is [Management.Automation.DebugRecord] } { Write-Debug $_.Message; break }
+                    default { $_ }
+                }
+            }
+            [pscustomobject]@{ Item = $job.Item; Output = $output; Error = $result.Error }
+        }
+    } finally {
+        Write-Progress -Activity $Activity -Completed
+        foreach ($job in $jobs) { if (-not $job.Handle.IsCompleted) { $job.Shell.Stop() }; $job.Shell.Dispose() }
+        $pool.Dispose()
+    }
+}
+
 # Writes pack.json, the Asset Composition pack descriptor, into a pack folder. The ID is the folder name. $Group names
 # the toggle the pack belongs to; empty fields are left out.
 function Write-PackInfo(
