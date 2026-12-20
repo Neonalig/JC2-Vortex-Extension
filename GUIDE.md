@@ -14,7 +14,7 @@ Vortex checks Steam libraries, GOG installations and Windows registry entries. T
 ## Setup
 
 - Fix downloads Win32 Ultimate ASI Loader 9.7.4 from GitHub through Vortex. The extension checks the ZIP and DLL hashes before enabling the mod. Existing dinput8.dll files block the shortcut. Check other loaders manually before adding a second one.
-- Find Framework opens Nexus Mods when deployed manifests need JC2 Asset Composition. Install the framework and dependent mods together, then deploy. It requires a Win32 ASI loader supporting InitializeASI and the x86 Visual C++ runtime. The framework supplies compose.enabled.
+- Find Framework opens Nexus Mods when deployed manifests need Asset Composition. Install the framework and dependent mods together, then deploy. It requires a Win32 ASI loader supporting InitializeASI and the x86 Visual C++ runtime. The framework supplies compose.enabled.
 - Generate Patch creates a User-Generated mod that enables 4 GB addressing on 64-bit Windows. It changes the Win32 large-address flag and recalculates the full PE checksum. This invalidates any Windows signature. Check Setup shows the build and logs its SHA-256.
 - Purge Mods removes deployed files and restores the original executable from JustCause2.exe.vortex_backup. Deploy Mods reapplies enabled mods. After a Steam update, remove the old patch mod and generate a new one. Keep the generated patch local. It contains your copy of JustCause2.exe.
 - Restore Original is only for legacy manual patches. It requires a matching JustCause2.exe.jc2-original or JustCause2.exe.Backup that reproduces the current executable exactly.
@@ -52,7 +52,7 @@ Install mod ZIPs on Mods. Use Vortex conflict rules or individual file overrides
 - Choose Variant selects a source for duplicate destinations. The same folder wins for matching option sets. Unique files from all folders still install. Repackage complex optional components separately.
 - Keep each x_ pair together. Check Setup reports shared archive entries. Disable one conflicting pair or use a compatibility patch. Vortex cannot merge packed entries.
 - Move duplicate manual assets outside dropzone with JC2 closed. Reinstall the originals through Vortex for profile support. Purge Mods only removes managed files.
-- The framework handles Controls, keymaps and supported frontend textures at launch. Loose frontend.blz and keymap_keyboard.bin files take priority. Asset Composition validates manifests. Check JC2AssetComposition.log for rejected manifests and edits. Generated files stay outside Vortex management.
+- The framework handles Controls, keymaps and supported frontend textures at launch. Loose frontend.blz and keymap_keyboard.bin files take priority. Asset Composition validates manifests. Check AssetComposition.log for rejected manifests and edits. Generated files stay outside Vortex management.
 - Only install trusted plugins. ASI and DLL files run inside the game.
 
 ## Preview checks
@@ -60,14 +60,14 @@ Install mod ZIPs on Mods. Use Vortex conflict rules or individual file overrides
 1. Check the Steam portrait in Games and the scorpion icon in the sidebar. Run Check Setup before deploying. Confirm the patch, loader and framework status.
 2. Install two mods replacing the same texture from different folders. Choose a winner, deploy and check the texture in JC2.
 3. Exit JC2, switch the winner and redeploy. Confirm the texture changes.
-4. Install a manifest mod before Asset Composition in one batch. Enable both and deploy once. Start JC2 and check Controls and JC2AssetComposition.log.
+4. Install a manifest mod before Asset Composition in one batch. Enable both and deploy once. Start JC2 and check Controls and AssetComposition.log.
 5. Exit JC2 and purge. Confirm managed files disappear and manual files remain. Redeploy before playing again.
 
 For setup failures, include the JC2 setup check entries from vortex.log and the mod archive layout.
 
 ## Launch diagnostics
 
-Asset Composition 0.7.1 records confirmed Exit to Windows requests in `JC2AssetComposition.session`, even with logging off. Vortex flags missing confirmation as an unexpected exit even when Steam returns zero. A nonzero native exit or fresh crash report still triggers **View Diagnostics** after confirmation. Use **Last Launch** on the Mods page for the last completed run in this Vortex session. The notice clears after 30 seconds, on opening diagnostics, or when you deploy, switch profiles or launch again.
+Asset Composition 0.7.1 records confirmed Exit to Windows requests in `AssetComposition.session`, even with logging off. Vortex flags missing confirmation as an unexpected exit even when Steam returns zero. A nonzero native exit or fresh crash report still triggers **View Diagnostics** after confirmation. Use **Last Launch** on the Mods page for the last completed run in this Vortex session. The notice clears after 30 seconds, on opening diagnostics, or when you deploy, switch profiles or launch again.
 
 Asset Composition 0.7.5 adds loaded ASI plugins and tracked callbacks to **View Diagnostics**. The event thread raised the exception or requested shutdown. Other threads can be busy with unrelated work. The full log and dump include recent callbacks.
 
@@ -88,10 +88,9 @@ Each project's `fomod.json` holds its installer metadata, build and cover settin
 ```json
 {
   "name": "Parachute Improvements",
-  "package": "JC2-Parachute-Improvements",
   "category": "Movement",
   "description": "Keep momentum during grapple launches.",
-  "requires": { "JC2 Asset Composition": ">=0.7.5" },
+  "requires": { "Asset Composition": ">=0.7.5" },
   "build": { "kind": "cmake", "needs": ["vcpkg"], "configure": ["-DJC2_GAME_PATH:PATH={game}"] },
   "cover": { "source": "<URL or Steam screenshot path>", "sha256": "<hash>", "options": { "Top": "PARACHUTE", "Bottom": "IMPROVEMENTS", "Caption": "Keep your momentum" } }
 }
@@ -100,7 +99,7 @@ Each project's `fomod.json` holds its installer metadata, build and cover settin
 | Key | Meaning |
 | --- | --- |
 | `name` | Mod name in `info.xml`. Defaults to the folder name. |
-| `package` | ZIP name before the version. Defaults to `JC2-` plus the folder name with hyphens. |
+| `package` | ZIP name before the version. Defaults to the name with hyphens. Leave it out. |
 | `category`, `description`, `requires` | Installer metadata. See Cross-mod dependencies. `description` is one or two sentences in printable ASCII, also shown as the Mods menu brief. Leave out the loader, framework and Mods menu sentences: the builder appends them in `info.xml`. |
 | `build.kind` | `cmake` packages the CMake install stage. `pda` also stages PDA payloads from `build.script` under mod id `build.id`. `python` runs `build.script --game <path>`, which prints the ZIP path last. |
 | `build.variants` | PDA only. Stages one payload per setting combination: `file` and `section` of the settings, `choices` naming builder constants (`{ "Key": { "values": "CONST", "default": "CONST" } }`) and `requires` flag pairs. Flags come from the builder's `DEFAULTS`. |
@@ -112,7 +111,7 @@ The version comes from the CMake project version.
 
 Diagnostic Logging starts disabled in release installers. Create an empty `JC2-Diagnostics-On.txt` beside `JustCause2.exe` to preselect Enabled. Preview and Debug installers show Enabled as the required choice.
 
-Supply `-GamePath` with the Steam game directory to include projects that need the game, such as Panau Map Tools and Black Market Improvements (project folder `Black Market Weapon Icons`). Without it they are skipped with a warning. `build-pda-fomods.ps1` builds every `pda` project. PDA builders use Python 3.10+ and ship separate manifests. Use `-Configuration Release -Preview` for optimized previews with logging enabled. The map installer offers a frame rate fix, cursor zoom, wheel inversion, edge panning and Fog of War. Disable Fog of War to choose the zoom limit. Each PDA mod reads its root INI at startup. Select either with `-Project`. Remove old loose PDA bundles before testing.
+Supply `-GamePath` with the Steam game directory to include projects that need the game, such as Panau Map Tools and Black Market Improvements. Without it they are skipped with a warning. `build-pda-fomods.ps1` builds every `pda` project. PDA builders use Python 3.10+ and ship separate manifests. Use `-Configuration Release -Preview` for optimized previews with logging enabled. The map installer offers a frame rate fix, cursor zoom, wheel inversion, edge panning and Fog of War. Disable Fog of War to choose the zoom limit. Each PDA mod reads its root INI at startup. Select either with `-Project`. Remove old loose PDA bundles before testing.
 
 Set `VCPKG_ROOT` for projects that need vcpkg. Deploy Asset Composition 0.7.15 or later before installing dependent mods. Enable Startup Toasts for successful gameplay installer timings. Failures and timeouts appear automatically.
 
@@ -140,7 +139,7 @@ Any JC2 FOMOD can use standard XML `fileDependency` checks when JC2 is the activ
   <patterns>
     <pattern>
       <dependencies operator="And">
-        <fileDependency file="JC2Wingsuit.asi" state="Active"/>
+        <fileDependency file="Wingsuit.asi" state="Active"/>
         <fileDependency file="dropzone\example.dds" state="Active"/>
       </dependencies>
       <type name="Recommended"/>
@@ -153,7 +152,7 @@ Vortex's deployment manifest supplies the file paths for managed mods. The exten
 
 The builder uses each mod's artwork/cover.png as the installer image and on every option. The editable PSD stays in the source repo.
 
-The builder also fills the Mods menu detail panel (Asset Composition 0.27.0). It writes `brief` from `description`, `author` from the extension's `info.json` and `cover` into the installed `.jc2settings.json`, and installs a 640 x 360 copy of the cover as `JC2AssetComposition/mods/<id>/cover.png`. Leave these fields out of the source descriptor.
+The builder also fills the Mods menu detail panel (Asset Composition 0.27.0). It writes `brief` from `description`, `author` from the extension's `info.json` and `cover` into the installed `.jc2settings.json`, and installs a 640 x 360 copy of the cover as `AssetComposition/mods/<id>/cover.png`. Leave these fields out of the source descriptor.
 
 ## Categories
 
@@ -161,11 +160,11 @@ The extension adds local JC2 categories on activation and after Nexus category r
 
 | New install | Category |
 | --- | --- |
-| JC2 Bug Fixes | Bug Fixes |
+| Bug Fixes | Bug Fixes |
 | Parachute Improvements, Wingsuit and Falling Control | Movement |
 | Independent Tether | Grappling Hook |
-| JC2 Asset Composition | Frameworks |
-| JC2 4 GB Patch, DXVK | Performance |
+| Asset Composition | Frameworks |
+| 4 GB Patch, DXVK | Performance |
 | Ultimate ASI Loader | Utilities |
 | Panau Radio and station packs | Audio |
 
@@ -188,6 +187,7 @@ Run from the extension folder with a project cover and the Asset Composition SDK
 ```
 
 Use a unique folder name. The starter creates a sibling directory and leaves existing projects alone.
+Name the folder after the mod, with no JC2 prefix: the folder name is the display name. The ZIP is the name with hyphens (`Example-Mod-0.1.0.zip`). The ASI, log and licence file are the name without spaces (`ExampleMod.asi`, `ExampleMod.log`). The settings id is `jc2.` plus the name in lowercase with hyphens.
 The starter initializes Git on main. Implement the feature in src/Plugin.cpp and add tests in tests/Smoke.cpp.
 Declare settings in the `.jc2settings.json` descriptor for the in-game Mods menu. Keep its defaults in sync with the C++ defaults. Use `"control": "key"` for hotkeys (Asset Composition 0.10.0). Put diagnostic settings in the `Diagnostics` group; the menu shows it last. Do not add an `Enabled` setting.
 To apply settings without a restart, re-read them when `jc2::LiveSettings::Changed()` returns true and toggle the log with `logFile.Enable`. Mark those settings `"apply": "resume"` or `"immediate"`, and startup-only ones `"launch"`. See the Asset Composition README.
@@ -210,10 +210,10 @@ Record the source, SHA-256 and layout in the project's `fomod.json` `cover` sect
 ```
 The shared builder runs CTest and packages a Release build. Diagnostic logging is a setting in the Mods menu.
 
-The template requires Asset Composition 0.22.0. Register gameplay setup through `jc2::ScheduleStartup`, recurring window work through `jc2::WatchWindow` and background polling through `jc2::WorkerScheduler`. Keep early registration for code needed to load game assets or protect startup. See the SDK in the Asset Composition repository.
+The template requires Asset Composition 0.27.3. Register gameplay setup through `jc2::ScheduleStartup`, recurring window work through `jc2::WatchWindow` and background polling through `jc2::WorkerScheduler`. Keep early registration for code needed to load game assets or protect startup. See the SDK in the Asset Composition repository.
 
 Declare the minimum framework version in `frameworkVersion` in the settings descriptor. The packager adds it to the installer requirements.
-Install a .jc2mod.json manifest and other runtime files under `JC2AssetComposition/mods` from CMake. The package contains every staged file, so stage no INI or INSTALL.md.
+Install a .jc2mod.json manifest and other runtime files under `AssetComposition/mods` from CMake. The package contains every staged file, so stage no INI or INSTALL.md.
 
 ## Packs
 
@@ -224,7 +224,7 @@ Asset Composition 0.24.0 provides this through `sdk/JC2Packs.h`. See the Packs A
 A pack kind is a folder under the game folder. Each subfolder is one pack and its folder name is the pack ID: 1 to 64 letters, digits, `-`, `+`, `.` or `_`, other than `Newest`.
 
 ```
-<game>/JC2AssetComposition/GraphicsOptions/WaterTextures/
+<game>/AssetComposition/GraphicsOptions/WaterTextures/
   Base/   pack.json, normal_detail_a.dds, ...   built-in pack, shipped with the mod
   JC3/    pack.json, normal_detail_a.dds, ...   one installed pack per Vortex mod
 ```
@@ -238,7 +238,7 @@ Each pack folder holds `pack.json`. Every field is optional text; `id` must matc
 Declare the setting in the descriptor, then register a `jc2::PackKind` from a startup task with the setting, the root folder, the select mode and the built-in pack ID.
 
 - **Single**: a `"choices": "runtime"` setting with `Newest` and the built-in ID as static choices. `Newest` picks the pack whose folder was created last. A saved pack that is not installed falls back to the built-in pack with a log line. The built-in folder is not listed as a choice. With fallback on, `Resolve(L"foam.dds")` returns a file the active pack lacks from the built-in folder.
-- **Toggles**: a `"control": "toggles"` setting with one toggle per group. A pack's group is its `group` field made an ID (`GTA V` is `gta-v`), or the pack ID. The setting stores the groups turned off, so new packs start on. `PackSet::Files` lists matching files in every pack in use.
+- **Toggles**: a `"control": "toggles"` setting with one toggle per group. A pack's group is its `group` field made an ID (`Just Cause 4` is `just-cause-4`), or the pack ID. The setting stores the groups turned off, so new packs start on. `PackSet::Files` lists matching files in every pack in use.
 - `inspect` runs per pack folder during a scan. It can rename the pack or set its group, or return false to leave the folder out.
 - `changed` runs on the window thread after `Register` and whenever a save or rescan changes the packs in use. `Read`, `Resolve` and `Field` are thread safe.
 - Asset Composition rescans when a root folder's write time changes, checked every two seconds, so a Vortex deploy shows up in game. `Rescan` scans at once.
@@ -265,7 +265,7 @@ An importer turns files from the player's own copy of another game into an insta
 
 ```powershell
 ./tools/new-importer.ps1 -Project 'Graphics Options' -Source JC3 -Game 'Just Cause 3' -AppId 225540 `
-    -Marker 'archives_win64/game0.tab' -Thing 'Water Textures' -PackFolder 'JC2AssetComposition/GraphicsOptions/WaterTextures'
+    -Marker 'archives_win64/game0.tab' -Thing 'Water Textures' -PackFolder 'AssetComposition/GraphicsOptions/WaterTextures'
 ```
 
 3. Fill the TODOs in `Import-<Source><Thing>.ps1`: the source list and the conversion. Put heavy conversion in a C# file loaded with `Add-Type` and list it in `importer.json`.
@@ -281,8 +281,9 @@ To change the kit, edit `tools/importer-template/ImporterKit.ps1`, copy it to ev
 | --- | --- |
 | Script | `Import-<Source><Thing>.ps1`, such as `Import-JC3WaterTextures.ps1` |
 | Launcher | `Import <Thing>.cmd`, such as `Import Water Textures.cmd` |
-| Title line | `<Parent> - <Source> <Thing> Importer` |
-| Generated pack | `<package>-<Source>-<Thing>-<version>.zip`, with the parent's package and version |
+| Title line | `<Parent> - <Game> <Thing> Importer`, with the game named in full |
+| Generated pack | `<package>-<Game>-<Thing>-<version>.zip`, such as `Graphics-Options-Just-Cause-3-Water-Textures-0.14.12.zip` |
+| Pack name | The game in full, such as `Just Cause 3`, in `pack.json` `name` and the station or pack `group` |
 | Pack folder | `<PackFolder>/<Source>`, the pack ID as the last folder |
 | Tool ZIP | `<package>-<title>-<version>.zip`, from `importer.json` `title` |
 

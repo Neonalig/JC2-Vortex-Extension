@@ -44,7 +44,7 @@ def stage_manifest(stage, mod, variants, flags, choices, defaults, stem):
             "settings": {"file": stem, "section": "General", "flags": flags,
                          "choices": choices, "defaults": defaults},
             "contributions": variants}
-    (stage / "JC2AssetComposition/mods" / (mod + ".jc2mod.json")).write_text(
+    (stage / "AssetComposition/mods" / (mod + ".jc2mod.json")).write_text(
         json.dumps(data, separators=(",", ":")) + "\n", encoding="utf-8")
 
 
@@ -59,5 +59,5 @@ def stage_descriptor(stage, mod, name, stem, version, framework_version, fields)
                              for value, title, description in values]})
     descriptor = {"version": 1, "id": mod, "name": name, "section": "General",
                   "modVersion": version, "frameworkVersion": framework_version, "legacy": stem + ".ini", "settings": settings}
-    (stage / "JC2AssetComposition/mods" / (mod + ".jc2settings.json")).write_text(
+    (stage / "AssetComposition/mods" / (mod + ".jc2settings.json")).write_text(
         json.dumps(descriptor, indent=2) + "\n", encoding="utf-8")

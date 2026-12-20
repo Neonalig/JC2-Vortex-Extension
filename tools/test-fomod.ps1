@@ -24,7 +24,7 @@ try {
     }
     if ($Unified) {
         $plugins = @($zip.Entries | Where-Object FullName -Like '*.asi')
-        $pda = $info.fomod.Name -in @('Panau Map Tools', 'Black Market Improvements', 'Black Market Weapon Icons', 'Cut Content Dialogue', 'Cut Content Vehicles')
+        $pda = $info.fomod.Name -in @('Panau Map Tools', 'Black Market Improvements', 'Cut Content Dialogue', 'Cut Content Vehicles')
         if (!$pda -and ($plugins.Count -ne 1 -or $plugins[0].Name -ne $plugins[0].FullName)) {
             throw 'Expected one ASI at the root'
         }
@@ -38,7 +38,7 @@ try {
                 ($requiredFiles | Where-Object destination -Like '*.ini') -or $info.fomod.Version.EndsWith('-preview')) {
                 throw 'Expected a single release with settings managed in game'
             }
-            if ($info.fomod.Name -eq 'Panau Map Tools' -and !$info.SelectSingleNode('/fomod/Requires[@name="JC2 Asset Composition"]')) {
+            if ($info.fomod.Name -eq 'Panau Map Tools' -and !$info.SelectSingleNode('/fomod/Requires[@name="Asset Composition"]')) {
                 throw 'Missing Asset Composition mod rule'
             }
             Write-Output "Validated $Archive"
@@ -51,11 +51,11 @@ try {
             $requiredPlugin = @($requiredFiles | Where-Object destination -Like '*.jc2mod.json')
             if (!($requiredFiles | Where-Object destination -Like '*.bin')) { throw 'Missing PDA payloads' }
             if ($manualIni -eq 'JC2PanauMapTools.ini') {
-                foreach ($file in 'JC2PanauMapTools.asi','JC2PanauMapTools\settlements.csv','JC2PanauMapTools\License.txt') {
+                foreach ($file in 'PanauMapTools.asi','PanauMapTools\settlements.csv','PanauMapTools\License.txt') {
                     if ($file -notin $requiredFiles.destination) { throw "Missing $file" }
                 }
             } elseif ($info.fomod.Name -eq 'Black Market Improvements' -and $info.fomod.Version -like '0.3.*') {
-                if ('JC2BlackMarketImprovements.asi' -notin $requiredFiles.destination) { throw 'Missing Black Market wheel plugin' }
+                if ('BlackMarketImprovements.asi' -notin $requiredFiles.destination) { throw 'Missing Black Market wheel plugin' }
             } elseif ($plugins.Count) { throw 'Unexpected ASI in the icons package' }
         }
         $framework = $manualIni -eq 'JC2AssetComposition.ini'
@@ -68,11 +68,11 @@ try {
             if (!$rule.GetAttribute('name') -or !$rule.GetAttribute('versionMatch')) { throw 'Incomplete mod requirement' }
         }
         $hasManifest = @($requiredFiles | Where-Object destination -Like '*.jc2mod.json').Count -gt 0
-        if (($hasManifest -or $pda) -and !$info.SelectSingleNode('/fomod/Requires[@name="JC2 Asset Composition"]')) {
+        if (($hasManifest -or $pda) -and !$info.SelectSingleNode('/fomod/Requires[@name="Asset Composition"]')) {
             throw 'Missing Asset Composition mod rule'
         }
         foreach ($check in $checks) {
-            if ($check.file.Replace('/', '\') -in 'JC2AssetComposition.asi','JC2AssetComposition\compose.enabled') {
+            if ($check.file.Replace('/', '\') -in 'AssetComposition.asi','AssetComposition\compose.enabled') {
                 throw 'A deployment prerequisite blocks batch installation. Use a mod rule for Asset Composition.'
             }
         }

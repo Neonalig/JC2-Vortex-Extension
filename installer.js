@@ -2,7 +2,7 @@ const path = require('path').win32;
 
 const loose = new Set(('asb bin blz bmp csv dds eez ee ent flz lod model pfx rbm rbn rbs ' +
   'sarc tga xml anim hkx mtx pfxc aaf cob cso').split(' '));
-const framework = 'JC2AssetComposition';
+const framework = 'AssetComposition';
 const marker = framework + '\\compose.enabled';
 const manifest = /\.jc2mod\.json(?:\.disabled)?$/i;
 const settings = /\.jc2settings\.json$/i;
@@ -20,11 +20,11 @@ function target(parts) {
   const lower = parts.map(p => p.toLowerCase());
   const file = lower.pop();
   const ext = path.extname(file).slice(1);
-  if (lower.some(p => ['__macosx', 'jc2assetcomposition-generated', 'generated-staging',
+  if (lower.some(p => ['__macosx', 'assetcomposition-generated', 'jc2assetcomposition-generated', 'generated-staging',
     'backup', 'backups', 'original', 'vanilla', 'screenshots', 'fomod'].includes(p)) ||
     file.startsWith('._') || /^separate_files\.(arc|tab)$/.test(file)) return;
 
-  const ac = lower.lastIndexOf('jc2assetcomposition');
+  const ac = lower.findLastIndex(p => p === 'assetcomposition' || p === 'jc2assetcomposition');
   if (ac >= 0) {
     const dirs = lower.slice(ac + 1);
     if (!dirs.length && file === 'compose.enabled') return marker;
@@ -39,8 +39,8 @@ function target(parts) {
   }
   if (lower.includes('dlc') || lower.includes('archives_win32')) return;
   if (ext === 'fsb' && lower.includes('fmod')) return path.join('sound', 'fmod', file);
-  if (lower.at(-1) === 'jc2panaumaptools' && ['settlements.csv', 'license.txt', 'notice.txt'].includes(file))
-    return path.join('JC2PanauMapTools', file);
+  if (lower.at(-1) === 'panaumaptools' && ['settlements.csv', 'license.txt', 'notice.txt'].includes(file))
+    return path.join('PanauMapTools', file);
   if (loose.has(ext)) return path.join('dropzone', file);
   if (lower.includes('dropzone')) return;
   if (ext === 'asi' || ext === 'ini' || file === 'jc2shadowshaders.dat' ||
@@ -78,7 +78,7 @@ async function install(groups, choose, activate) {
   const instructions = [];
   const decisions = new Map();
   for (let [destination, sources] of groups) {
-    if (destination === marker && !groups.has('jc2assetcomposition.asi') && groups.size > 1) continue;
+    if (destination === marker && !groups.has('assetcomposition.asi') && groups.size > 1) continue;
     if (destination.endsWith('.jc2mod.json.disabled')) {
       const enabled = destination.slice(0, -9);
       if (!groups.has(enabled) && await activate(enabled)) destination = enabled;

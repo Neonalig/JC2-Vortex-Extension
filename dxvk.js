@@ -8,7 +8,7 @@ const { writePackage, file } = require('./fomod-package');
 
 const names = Object.keys(dxvk.files);
 const conflicts = [...names, 'd3d10.dll', 'd3d10_1.dll'];
-const zipName = 'JC2-DXVK-Win32-' + dxvk.version + '.zip';
+const zipName = 'DXVK-Win32-' + dxvk.version + '.zip';
 
 async function wrappers(root) {
   return (await fs.readdir(root)).filter(file => conflicts.includes(file.toLowerCase()));

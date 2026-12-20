@@ -10,7 +10,7 @@ $PSNativeCommandUseErrorActionPreference = $true
 $coverPath = (Resolve-Path -LiteralPath $Cover).Path
 node "$PSScriptRoot/fomod.js" --check-cover $coverPath
 $root = New-Item -ItemType Directory -Path "$PSScriptRoot/../../$Name"
-$id = 'JC2' + $Name.Replace(' ', '')
+$id = $Name.Replace(' ', '')
 $settingsId = 'jc2.' + $Name.ToLowerInvariant().Replace(' ', '-')
 foreach ($dir in 'src','tests','artwork') {
     New-Item -ItemType Directory "$root/$dir" | Out-Null

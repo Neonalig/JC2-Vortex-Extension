@@ -1,4 +1,4 @@
-{name} {version} __SOURCE__ __THINGLOWER__ importer
+{name} {version} __GAME__ __THINGLOWER__ importer
 
 This script is a tool, not a mod. Do not install this ZIP in Vortex.
 
@@ -7,7 +7,7 @@ This script is a tool, not a mod. Do not install this ZIP in Vortex.
 3. Double-click Import __THING__.cmd.
    The importer finds __GAME__ on Steam and asks you to confirm the folder.
 4. Answer y to send the generated ZIP to Vortex, or in Vortex select Just Cause 2 and use
-   Install From File on {package}-__SOURCE__-__THINGFILE__-{version}.zip.
+   Install From File on {package}-__GAMEFILE__-__THINGFILE__-{version}.zip.
 
 The script also runs from PowerShell: .\Import-__SOURCE____THINGID__.ps1
 Use -GamePath, -OutputPath, -InstallInVortex and -Unattended to skip the prompts.

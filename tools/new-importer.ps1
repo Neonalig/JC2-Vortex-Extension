@@ -10,7 +10,7 @@ folder alone.
 
 .EXAMPLE
 ./tools/new-importer.ps1 -Project 'Graphics Options' -Source JC3 -Game 'Just Cause 3' -AppId 225540 `
-    -Marker 'archives_win64/game0.tab' -Thing 'Water Textures' -PackFolder 'JC2AssetComposition/GraphicsOptions/WaterTextures'
+    -Marker 'archives_win64/game0.tab' -Thing 'Water Textures' -PackFolder 'AssetComposition/GraphicsOptions/WaterTextures'
 #>
 param(
     [Parameter(Mandatory)][string]$Project,
@@ -36,6 +36,7 @@ $tokens = [ordered]@{
     '__THINGSINGULAR__' = $Singular
     '__THINGLOWER__' = $Thing.ToLowerInvariant()
     '__THING__' = $Thing
+    '__GAMEFILE__' = $Game.Replace(' ', '-')
     '__GAME__' = $Game
     '__APPID__' = "$AppId"
     '__MARKER__' = $Marker.Replace('\', '/')

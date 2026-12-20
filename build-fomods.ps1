@@ -92,7 +92,7 @@ try {
         if ($build.kind -eq 'pda') {
             python -B "$PSScriptRoot/tools/stage-pda.py" $repo $GamePath "$run/stage"
         }
-        $name = $entry.Manifest.package ?? ('JC2-' + $repo.Replace(' ', '-'))
+        $name = $entry.Manifest.package ?? ($entry.Manifest.name ?? $repo).Replace(' ', '-')
         Publish-Fomod $repo $run $name $version
     }
 } finally {

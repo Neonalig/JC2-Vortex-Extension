@@ -83,7 +83,7 @@ async function inspectLaunch({ root, vortexLog, start, stop, localAppData, progr
   const [log, logs, localDumps, gameDumps, localReports, sharedReports] = await Promise.all([
     readEvidence(vortexLog, /child process exited with code:/i),
     Promise.all([root, path.join(root, 'scripts'), path.join(root, 'plugins')].map(folder =>
-      freshFiles(folder, /^(?:JC2.*|dinput8|asiloader)\.log$/i, start, end))),
+      freshFiles(folder, /^(?!JustCause2_).*\.log$/i, start, end))),
     freshFiles(dumpFolder, /^JustCause2(?:\.exe)?[._-].*\.dmp$/i, start, end),
     Promise.all([root, path.join(root, 'CrashDumps')].map(folder =>
       freshFiles(folder, /\.(?:dmp|mdmp)$/i, start, end))),
@@ -101,7 +101,7 @@ async function inspectLaunch({ root, vortexLog, start, stop, localAppData, progr
     const exits = [...text.matchAll(/^\[(\d+)\] (?:(?:Native|Zero-code|Clean) exit|Unhandled exception) 0x([0-9a-f]{8}) (?:from|at) .+/gmi)];
     const exit = exits.reverse().find(match => failedExit(match[2])) ?? exits[0];
     const fault = [...text.slice(0, exit?.index).matchAll(/^\[(\d+)\] First-chance exception .+/gmi)].pop();
-    const framework = path.basename(file).toLowerCase() === 'jc2assetcomposition.log';
+    const framework = path.basename(file).toLowerCase() === 'assetcomposition.log';
     const result = {
       fault: fault?.[0], tick: Number(fault?.[1]),
       monitored: framework && /^(?:\[\d+\] )?Exit monitoring enabled\.\s*$/mi.test(text),
@@ -136,7 +136,7 @@ async function inspectLaunch({ root, vortexLog, start, stop, localAppData, progr
   // Vortex does not identify the child in this log line. Ignore unrelated tools earlier in the session.
   const code = trace?.code ?? childExit(log, Math.max(start, stop - shortLaunch), end)
     ?? (zero || snapshots.length ? '00000000' : undefined);
-  const session = path.join(root, 'JC2AssetComposition.session');
+  const session = path.join(root, 'AssetComposition.session');
   const marker = await modifiedBetween(session, start, end) ? (await readEvidence(session, /./)).trim() : '';
   const menu = marker ? marker === 'Confirmed menu exit.' : traces.some(t => t.menu);
   const monitored = marker ? marker === 'Exit monitoring enabled.' : traces.some(t => t.monitored);

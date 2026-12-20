@@ -20,7 +20,7 @@ async function fixture(t) {
 
 test('legacy settings migrate once into the matching Vortex profile', async t => {
   const root = await fixture(t);
-  const framework = path.join(root, 'JC2AssetComposition');
+  const framework = path.join(root, 'AssetComposition');
   const map = path.join(root, 'JC2PanauMapTools');
   await fs.mkdir(framework);
   await fs.mkdir(map);
@@ -53,7 +53,7 @@ test('launch diagnostics report fresh JC2 evidence and the Steam startup exit', 
   const stop = start + 2000;
   const fresh = new Date(start + 500);
   const stale = new Date(start - 500);
-  const logs = path.join(root, 'JC2GrappleAimAssist.log');
+  const logs = path.join(root, 'GrappleAimAssist.log');
   const dump = path.join(localAppData, 'CrashDumps', 'JustCause2.exe.812.dmp');
   const oldDump = path.join(localAppData, 'CrashDumps', 'JustCause2.exe.713.dmp');
   const report = path.join(localAppData, 'Microsoft', 'Windows', 'WER', 'ReportArchive',
@@ -88,11 +88,13 @@ test('launch diagnostics report a delayed failure and all four plugin logs', asy
   const root = await fixture(t);
   const start = Date.now() - 31_000;
   const stop = Date.now();
-  const vortexLog = path.join(root, 'vortex.log');
+  const vortexLog = path.join(root, 'Vortex', 'vortex.log');
+  await fs.mkdir(path.dirname(vortexLog));
   await fs.writeFile(vortexLog, `${new Date(stop + 100).toISOString()} [WARN] child process exited with code: ffffffff {}`);
-  const logs = ['PanauMapTools', 'BlackMarketWeaponIcons', 'AssetComposition', 'VehicleCameraModes']
-    .map(name => path.join(root, 'JC2' + name + '.log'));
+  const logs = ['PanauMapTools', 'BlackMarketImprovements', 'AssetComposition', 'VehicleCameraModes']
+    .map(name => path.join(root, name + '.log'));
   await Promise.all(logs.map(file => fs.writeFile(file, 'Loaded')));
+  await fs.writeFile(path.join(root, 'JustCause2_d3d11.log'), 'DXVK');
   const failure = await inspectLaunch({ root, vortexLog, start, stop });
   assert.equal(failure.code, 'ffffffff');
   assert.deepEqual(failure.logs.sort(), logs.sort());
@@ -185,10 +187,10 @@ test('first-chance captures only accompany other exit evidence after a long sess
   await fs.mkdir(folder);
   const captures = ['JustCause2.exe.123.456.dmp', 'JustCause2.exe.123.789.2.dmp'].map(name => path.join(folder, name));
   for (const file of captures) await fs.writeFile(file, 'first chance');
-  await fs.writeFile(path.join(root, 'JC2AssetComposition.log'),
+  await fs.writeFile(path.join(root, 'AssetComposition.log'),
     '[2897031] First-chance exception 0xc0000005 at JustCause2.exe+0x6289ab, thread 23296.');
   assert.equal(await inspectLaunch({ root, start, stop }), undefined);
-  await fs.writeFile(path.join(root, 'JC2GrappleAimAssist.log'),
+  await fs.writeFile(path.join(root, 'GrappleAimAssist.log'),
     '[2940265] Native exit 0x8000DEAD from JustCause2.exe+0x0008DA68');
   const failure = await inspectLaunch({ root, start, stop });
   assert.match(failure.exception, /43234 ms before exit/);
@@ -219,7 +221,7 @@ test('zero-code snapshots require menu confirmation and never mask a crash dump'
   const stale = new Date(launch.start - 1000);
   await fs.utimes(snapshot, stale, stale);
   assert.deepEqual((await inspectLaunch(launch)).snapshots, []);
-  const log = path.join(root, 'JC2AssetComposition.log');
+  const log = path.join(root, 'AssetComposition.log');
   await fs.writeFile(log, '[2000] Confirmed menu exit.\n[3000] Zero-code exit 0x00000000 from JustCause2.exe');
   await fs.writeFile(snapshot, 'zero');
   assert.equal(await inspectLaunch(launch), undefined);
@@ -237,9 +239,9 @@ test('only monitored exits without menu confirmation warn after long sessions wi
   const stop = Date.now();
   const vortexLog = path.join(root, 'vortex.log');
   const launch = { root, start: stop - 120_000, stop, vortexLog };
-  const log = path.join(root, 'JC2AssetComposition.log');
+  const log = path.join(root, 'AssetComposition.log');
   await fs.writeFile(vortexLog, new Date(stop).toISOString() + ' [INFO] child process exited with code: 0');
-  await fs.writeFile(log, '[1] JC2 Asset Composition');
+  await fs.writeFile(log, '[1] Asset Composition');
   assert.equal(await inspectLaunch(launch), undefined);
   await fs.appendFile(log, '\n[2] Exit monitoring enabled.\n' + 'diagnostic detail\n'.repeat(10000));
   const missing = await inspectLaunch(launch);
@@ -257,8 +259,8 @@ test('a fresh session marker works without logging and overrides conflicting men
   const root = await fixture(t);
   const stop = Date.now();
   const launch = { root, start: stop - 120_000, stop };
-  const session = path.join(root, 'JC2AssetComposition.session');
-  const log = path.join(root, 'JC2AssetComposition.log');
+  const session = path.join(root, 'AssetComposition.session');
+  const log = path.join(root, 'AssetComposition.log');
   const snapshot = path.join(root, 'JustCause2.exe.123.456.5.zero.dmp');
   await fs.writeFile(session, 'Exit monitoring enabled.\r\n');
   assert.equal((await inspectLaunch(launch)).unexpected, true);
@@ -296,7 +298,7 @@ test('Last Launch shows zero-code snapshots for normal exits and explains unexpe
   const launches = watchLaunches(api, () => root, () => root, null, (_, message) => assert.fail(message));
   await launches.showLast();
   assert.match(dialog, /No completed launch/);
-  const log = path.join(root, 'JC2AssetComposition.log');
+  const log = path.join(root, 'AssetComposition.log');
   const exit = '[4] Zero-code exit 0x00000000 from JustCause2.exe';
   await fs.writeFile(log, '[3] Confirmed menu exit.\n' + exit);
   await fs.writeFile(path.join(root, 'JustCause2.exe.123.789.zero.dmp'), 'zero');
@@ -322,7 +324,7 @@ test('exit dumps report the last first-chance exception preceding the native exi
   const dump = path.join(root, 'JustCause2.exe.123.789.exit.dmp');
   await fs.writeFile(dump, 'native exit');
   assert.deepEqual((await inspectLaunch(launch)).dumps, [dump]);
-  await fs.writeFile(path.join(root, 'JC2AssetComposition.log'), [
+  await fs.writeFile(path.join(root, 'AssetComposition.log'), [
     '[400] First-chance exception 0xC0000005 at JustCause2.exe+0x1',
     '[600] First-chance exception 0xC0000005 at JustCause2.exe+0x2',
     '[850] Native exit 0x8000DEAD from JustCause2.exe+0x3',
@@ -341,7 +343,7 @@ test('exit dumps report the last first-chance exception preceding the native exi
 test('Last Launch shows managed callbacks and only the event thread history', async t => {
   const root = await fixture(t);
   const stop = Date.now();
-  await fs.writeFile(path.join(root, 'JC2AssetComposition.log'), [
+  await fs.writeFile(path.join(root, 'AssetComposition.log'), [
     '[850] Native exit 0x8000DEAD from JustCause2.exe+0x3',
     'Startup stage: Test::Install.',
     'Active startup callback: Test::Install (5012 ms, timed out).',
@@ -377,7 +379,7 @@ test('a separate crash dump preserves the last first-chance context without attr
   const root = await fixture(t);
   const stop = Date.now();
   const launch = { root, start: stop - 120_000, stop };
-  await fs.writeFile(path.join(root, 'JC2AssetComposition.log'), [
+  await fs.writeFile(path.join(root, 'AssetComposition.log'), [
     '[100] First-chance exception 0xC0000005 at JustCause2.exe+0x1',
     'Event thread 1 active handler: Old::Update.',
     '[500] First-chance exception 0xC0000005 at JustCause2.exe+0x2',
@@ -392,7 +394,7 @@ test('a separate crash dump preserves the last first-chance context without attr
 
 test('launch diagnostics report a native exit after a long session', async t => {
   const root = await fixture(t);
-  const log = path.join(root, 'JC2GrappleAimAssist.log');
+  const log = path.join(root, 'GrappleAimAssist.log');
   const start = Date.now() - 120_000;
   const stop = start + 110_000;
   const line = '[12345] Native exit 0x8000DEAD from JustCause2.exe+0x0001BF60, PID 16168, thread 44, stage outside grapple callback.';
@@ -446,11 +448,11 @@ test('one failure warning per launch, cleared by deployment, timeout or restart'
 
 test('FOMOD dependencies include only present deployment files and loader-visible manual ASIs', async t => {
   const root = await fixture(t);
-  for (const folder of ['scripts', 'JC2AssetComposition', 'dropzone/skins', 'dropzone/extra']) {
+  for (const folder of ['scripts', 'AssetComposition', 'dropzone/skins', 'dropzone/extra']) {
     await fs.mkdir(path.join(root, folder), { recursive: true });
   }
   for (const file of [
-    'scripts/Radio.asi', 'JC2AssetComposition/compose.enabled', 'dropzone/skins/Sky.dds',
+    'scripts/Radio.asi', 'AssetComposition/compose.enabled', 'dropzone/skins/Sky.dds',
     'dropzone/extra/Effects.ee', 'dropzone/Unmanaged.dds', diagnosticsMarker,
   ]) await fs.writeFile(path.join(root, file), '');
   const files = await deployedFiles(root, [
@@ -465,7 +467,7 @@ test('FOMOD dependencies include only present deployment files and loader-visibl
   ]);
   assert.deepEqual(Object.keys(files).sort(), [
     'dropzone/extra/effects.ee', 'dropzone/skins/sky.dds', 'dropzone\\extra\\effects.ee',
-    'dropzone\\skins\\sky.dds', 'jc2assetcomposition/compose.enabled', 'jc2assetcomposition\\compose.enabled',
+    'dropzone\\skins\\sky.dds', 'assetcomposition/compose.enabled', 'assetcomposition\\compose.enabled',
     'radio.asi', 'scripts/radio.asi', 'scripts\\radio.asi', diagnosticsMarker.toLowerCase(),
   ].sort());
   assert.equal(files['dropzone/skins/sky.dds'].modId, 'sky');
@@ -490,20 +492,20 @@ test('wrapped and loose assets have identical conflict paths', () => {
 
 test('mixed mods retain plugin and texture destinations, skip caches and backups', () => {
   const files = ['Readme.md', 'dropzone/', 'dropzone/separate_files.arc', 'separate_files.tab',
-    'JC2AssetComposition-generated/frontend.blz', 'backup/old.dds', 'old.asi.disabled',
+    'AssetComposition-generated/frontend.blz', 'backup/old.dds', 'old.asi.disabled',
     'JustCause2.exe', 'steam_api.dll', 'build/JC2Test.asi', 'build/JC2Test.ini',
-    'JC2AssetComposition/mods/jc2.test/a.dds', 'mods/test.jc2mod.json', 'sky.dds'];
+    'AssetComposition/mods/jc2.test/a.dds', 'mods/test.jc2mod.json', 'sky.dds'];
   assert.deepEqual([...plan(files).keys()], ['jc2test.asi', 'jc2test.ini',
-    'JC2AssetComposition\\mods\\jc2.test\\a.dds', 'JC2AssetComposition\\mods\\test.jc2mod.json', 'dropzone\\sky.dds']);
+    'AssetComposition\\mods\\jc2.test\\a.dds', 'AssetComposition\\mods\\test.jc2mod.json', 'dropzone\\sky.dds']);
 });
 
 test('a unified archive exposes only the manual payload to the JC2 router', () => {
   const groups = plan([
-    'JC2Wingsuit.asi', 'JC2Wingsuit.ini', 'JC2AssetComposition/mods/wingsuit.jc2mod.json',
+    'Wingsuit.asi', 'JC2Wingsuit.ini', 'AssetComposition/mods/wingsuit.jc2mod.json',
     'fomod/Options/1.ini', 'fomod/ModuleConfig.xml', 'fomod/info.xml', 'fomod/cover.png',
   ]);
   assert.deepEqual([...groups.keys()], [
-    'jc2wingsuit.asi', 'jc2wingsuit.ini', 'JC2AssetComposition\\mods\\wingsuit.jc2mod.json',
+    'wingsuit.asi', 'jc2wingsuit.ini', 'AssetComposition\\mods\\wingsuit.jc2mod.json',
   ]);
 });
 
@@ -525,8 +527,8 @@ test('variant choice applies to the entire matching pair', async () => {
 });
 
 test('framework owns the shared marker, disabled manifests require consent', async () => {
-  assert.equal((await install(plan(['JC2AssetComposition.asi']))).instructions.length, 1);
-  const { instructions } = await install(plan(['JC2AssetComposition.asi', marker]));
+  assert.equal((await install(plan(['AssetComposition.asi']))).instructions.length, 1);
+  const { instructions } = await install(plan(['AssetComposition.asi', marker]));
   assert.equal(instructions[1].destination, marker);
   assert.equal(instructions[1].type, 'copy');
   for (const enabled of [true, false]) {
@@ -557,16 +559,16 @@ const frontendEdit = {
 
 test('loose installation keeps BLZ payloads under the mod ID and INIs at the game root', () => {
   const file = 'a'.repeat(64) + '.bin';
-  const base = 'JC2AssetComposition/mods/jc2.map/';
-  assert.ok(plan(['JC2PanauMapTools/settlements.csv']).has('JC2PanauMapTools\\settlements.csv'));
+  const base = 'AssetComposition/mods/jc2.map/';
+  assert.ok(plan(['PanauMapTools/settlements.csv']).has('PanauMapTools\\settlements.csv'));
   assert.deepEqual([...plan(['JC2PanauMapTools.ini', 'JC2BlackMarketWeaponIcons.ini', base + file, base + 'other.bin']).keys()],
-    ['jc2panaumaptools.ini', 'jc2blackmarketweaponicons.ini', 'JC2AssetComposition\\mods\\jc2.map\\' + file,
-      'JC2AssetComposition\\mods\\jc2.map\\other.bin']);
+    ['jc2panaumaptools.ini', 'jc2blackmarketweaponicons.ini', 'AssetComposition\\mods\\jc2.map\\' + file,
+      'AssetComposition\\mods\\jc2.map\\other.bin']);
 });
 
 test('scan selects the installed BLZ variant by sorted flags, dependencies and numeric choices', async t => {
   const root = await fixture(t);
-  const mods = path.join(root, 'JC2AssetComposition', 'mods');
+  const mods = path.join(root, 'AssetComposition', 'mods');
   const dir = path.join(mods, 'jc2.map');
   await fs.mkdir(dir, { recursive: true });
   await fs.mkdir(path.join(root, 'dropzone'));
@@ -594,13 +596,13 @@ test('scan selects the installed BLZ variant by sorted flags, dependencies and n
   const selected = (await scan(root)).report;
   assert.doesNotMatch(selected, /test\.jc2mod/);
   assert.match(selected, /Overrides composition: dropzone\\pda\.blz/);
-  const profile = path.join(root, 'JC2AssetComposition/config/profile-one');
+  const profile = path.join(root, 'AssetComposition/config/profile-one');
   await fs.mkdir(profile, { recursive: true });
-  await fs.writeFile(path.join(root, 'JC2AssetComposition/profile.txt'), 'profile-one\n');
+  await fs.writeFile(path.join(root, 'AssetComposition/profile.txt'), 'profile-one\n');
   await fs.writeFile(path.join(profile, 'jc2.map.ini'), '[Map]\nCloserZoom=0\nFogOfWar=0\nInvertWheel=1\nZoomSensitivity=400\n');
   assert.doesNotMatch((await scan(root)).report, /Overrides composition|test\.jc2mod/);
   edit.operations[0].op = 'patch-block';
-  await fs.writeFile(path.join(root, 'JC2AssetComposition/profile.txt'), 'profile-two\n');
+  await fs.writeFile(path.join(root, 'AssetComposition/profile.txt'), 'profile-two\n');
   await fs.writeFile(file, JSON.stringify(mod));
   assert.match((await scan(root)).report, /Overrides composition: dropzone\\pda\.blz/);
   delete mod.settings.choices;
@@ -619,18 +621,18 @@ test('scan selects the installed BLZ variant by sorted flags, dependencies and n
 
 test('reports manual collisions, missing dependencies, duplicate IDs and shadowed edits', async t => {
   const dir = await fixture(t);
-  for (const folder of ['dropzone/ui', 'dropzone/JC2AssetComposition-generated', 'JC2AssetComposition/mods']) {
+  for (const folder of ['dropzone/ui', 'dropzone/AssetComposition-generated', 'AssetComposition/mods']) {
     await fs.mkdir(path.join(dir, folder), { recursive: true });
   }
-  for (const file of ['ui/FrontEnd.blz', 'frontend.blz', 'JC2AssetComposition-generated/frontend.blz']) {
+  for (const file of ['ui/FrontEnd.blz', 'frontend.blz', 'AssetComposition-generated/frontend.blz']) {
     await fs.writeFile(path.join(dir, 'dropzone', file), '');
   }
   for (const name of ['one', 'two']) {
-    await fs.writeFile(path.join(dir, 'JC2AssetComposition/mods', name + '.jc2mod.json'),
+    await fs.writeFile(path.join(dir, 'AssetComposition/mods', name + '.jc2mod.json'),
       JSON.stringify({ id: 'test.mod', version: 1, contributions: [frontendEdit] }));
   }
   const { report } = await scan(dir);
-  for (const term of ['Duplicate override', 'Duplicate ID', 'Install JC2', 'Win32 ASI', 'Overrides composition']) {
+  for (const term of ['Duplicate override', 'Duplicate ID', 'Install Asset Composition', 'Win32 ASI', 'Overrides composition']) {
     assert.ok(report.includes(term));
   }
   assert.doesNotMatch(report, /generated/);
@@ -640,12 +642,12 @@ test('reports manual collisions, missing dependencies, duplicate IDs and shadowe
 
 test('compatible loose asset recipes only suppress exact matching overrides', async t => {
   const root = await fixture(t);
-  const mods = path.join(root, 'JC2AssetComposition', 'mods');
+  const mods = path.join(root, 'AssetComposition', 'mods');
   const folder = path.join(mods, 'test.loose');
   await fs.mkdir(folder, { recursive: true });
   await fs.mkdir(path.join(root, 'dropzone'));
-  await fs.writeFile(path.join(root, 'JC2AssetComposition.asi'), '');
-  await fs.writeFile(path.join(root, 'JC2AssetComposition', 'compose.enabled'), '');
+  await fs.writeFile(path.join(root, 'AssetComposition.asi'), '');
+  await fs.writeFile(path.join(root, 'AssetComposition', 'compose.enabled'), '');
   const descriptor = path.join(mods, 'jc2.asset-composition.jc2settings.json');
   await fs.writeFile(descriptor, JSON.stringify({ assetComposition: { 'jc2.asset-delta/1': { loose: true } } }));
   const payload = patch.hash(Buffer.from('test patch'));
@@ -672,11 +674,11 @@ test('compatible loose asset recipes only suppress exact matching overrides', as
 
 test('mip rebuild recipes accept any loose texture when Asset Composition declares dds-mips', async t => {
   const root = await fixture(t);
-  const mods = path.join(root, 'JC2AssetComposition', 'mods');
+  const mods = path.join(root, 'AssetComposition', 'mods');
   await fs.mkdir(mods, { recursive: true });
   await fs.mkdir(path.join(root, 'dropzone'));
-  await fs.writeFile(path.join(root, 'JC2AssetComposition.asi'), '');
-  await fs.writeFile(path.join(root, 'JC2AssetComposition', 'compose.enabled'), '');
+  await fs.writeFile(path.join(root, 'AssetComposition.asi'), '');
+  await fs.writeFile(path.join(root, 'AssetComposition', 'compose.enabled'), '');
   const descriptor = path.join(mods, 'jc2.asset-composition.jc2settings.json');
   const delta = { loose: true, looseRebuild: ['dds-mips'] };
   await fs.writeFile(descriptor, JSON.stringify({ assetComposition: { 'jc2.asset-delta/1': delta } }));
@@ -707,11 +709,11 @@ test('mip rebuild recipes accept any loose texture when Asset Composition declar
 
 test('manifests with large or unusual composition data scan without manifest errors', async t => {
   const root = await fixture(t);
-  const mods = path.join(root, 'JC2AssetComposition', 'mods');
+  const mods = path.join(root, 'AssetComposition', 'mods');
   await fs.mkdir(mods, { recursive: true });
   await fs.mkdir(path.join(root, 'dropzone'));
-  await fs.writeFile(path.join(root, 'JC2AssetComposition.asi'), '');
-  await fs.writeFile(path.join(root, 'JC2AssetComposition', 'compose.enabled'), '');
+  await fs.writeFile(path.join(root, 'AssetComposition.asi'), '');
+  await fs.writeFile(path.join(root, 'AssetComposition', 'compose.enabled'), '');
   await fs.writeFile(path.join(mods, 'jc2.asset-composition.jc2settings.json'),
     JSON.stringify({ assetComposition: { 'jc2.asset-delta/1': { loose: true } } }));
   const original = Buffer.from('known override');
@@ -1115,7 +1117,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   assert.ok(cover.equals(await fs.readFile(new URL(image.pictureUrl))));
   await action();
   assert.ok(!buttons.includes('Find Framework'));
-  const manifests = path.join(dir, 'JC2AssetComposition', 'mods');
+  const manifests = path.join(dir, 'AssetComposition', 'mods');
   await fs.mkdir(manifests, { recursive: true });
   await fs.writeFile(path.join(manifests, 'example.jc2mod.json'), JSON.stringify({
     version: 1, id: 'test.mod', contributions: [frontendEdit],
@@ -1138,7 +1140,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     assert.match(patchFix.description.long, /2 GB to 4 GB/);
     assert.equal(loaderFix.description.short, 'Ultimate ASI Loader missing');
     assert.match(loaderFix.description.long, /run custom code/);
-    assert.doesNotMatch(loaderFix.description.long, /dropzone|Wingsuit|JC2 Bug Fixes/i);
+    assert.doesNotMatch(loaderFix.description.long, /dropzone|Wingsuit|Bug Fixes/i);
     existing = true;
     await loaderFix.automaticFix();
     assert.equal(mods.loader.attributes.version, '9.7.4');

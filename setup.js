@@ -105,7 +105,7 @@ function setupMods(api, { selectors, actions, util, log }, coverFolder) {
     const expected = current === jc2Original || (current === jc2Patched &&
       hash(await fs.readFile(path.join(root, exe + '.vortex_backup'))) === jc2Original);
     if (!expected || hash(await fs.readFile(path.join(staged(mod), exe))) !== jc2Patched) {
-      throw new Error('JustCause2.exe changed. Remove the old JC2 4 GB Patch and run Check Setup again.');
+      throw new Error('JustCause2.exe changed. Remove the old 4 GB Patch and run Check Setup again.');
     }
   }
 
@@ -231,7 +231,7 @@ function setupMods(api, { selectors, actions, util, log }, coverFolder) {
         mod = {
           id, type: '', state: 'installed', installationPath: id,
           attributes: {
-            ...metadata(kind, 'JC2 4 GB Patch', data.length),
+            ...metadata(kind, '4 GB Patch', data.length),
             author: require('./info.json').author, source: 'user-generated',
             version: current.build ? '1.0.0.2' : 'Local', variant: current.build || current.digest.slice(0, 12),
             jc2Original: current.digest, jc2Patched: hash(data),

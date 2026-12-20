@@ -157,7 +157,7 @@ function main(context) {
   }
 
   const checks = [
-    ['patch', r => r.patch === 'Available', 'JC2 4 GB patch available'],
+    ['patch', r => r.patch === 'Available', '4 GB patch available'],
     ['loader', r => r.loader === 'Missing', 'Ultimate ASI Loader missing'],
   ];
   for (const [kind, needed, short] of checks) {
@@ -323,8 +323,8 @@ function main(context) {
         if (profile?.gameId === id) {
           const root = location();
           if (root && /^[A-Za-z0-9_-]{1,64}$/.test(profile.id)) {
-            const marker = path.join(root, 'JC2AssetComposition', 'profile.txt');
-            const framework = await files.stat(path.join(root, 'JC2AssetComposition.asi')).catch(() => undefined);
+            const marker = path.join(root, 'AssetComposition', 'profile.txt');
+            const framework = await files.stat(path.join(root, 'AssetComposition.asi')).catch(() => undefined);
             if (event === 'did-deploy' && framework?.isFile()) {
               await files.mkdir(path.dirname(marker), { recursive: true });
               await files.writeFile(marker + '.tmp', profile.id + '\n', 'ascii');

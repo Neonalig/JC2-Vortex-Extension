@@ -29,17 +29,17 @@ $sources = @(
     @{ Path = '__MARKER__'; Sha256 = '0000000000000000000000000000000000000000000000000000000000000000' }
 )
 
-if (-not $OutputPath) { $OutputPath = "$($modInfo.package)-__SOURCE__-__THINGFILE__-$($modInfo.version).zip" }
+if (-not $OutputPath) { $OutputPath = "$($modInfo.package)-__GAMEFILE__-__THINGFILE__-$($modInfo.version).zip" }
 $OutputPath = Resolve-ImportOutput $OutputPath
 
-Write-Host "$($modInfo.name) - __SOURCE__ __THINGSINGULAR__ Importer"
+Write-Host "$($modInfo.name) - __GAME__ __THINGSINGULAR__ Importer"
 $game = Resolve-GameInstallation '__GAME__' $GamePath (Select-GameInstallations (Find-SteamInstallations __APPID__) $hasGame) `
     $hasGame 'GamePath' 'No __GAME__ files found in {0}.' $Unattended
 Write-Host "__GAME__: $game"
 
 $scratch = New-ImportScratch '__PREFIX__'
 try {
-    Write-Host 'Converting the __SOURCE__ __THINGLOWER__...'
+    Write-Host 'Converting the __GAME__ __THINGLOWER__...'
     $package = Join-Path $scratch 'package'
     $target = Join-Path $package $packFolder
     $null = New-Item -ItemType Directory -Path $target -Force
@@ -48,7 +48,7 @@ try {
         Write-Host "[$($i + 1)/$($sources.Count)] $($source.Path)"
         Write-Progress -Activity 'Converting __THINGLOWER__' -Status $source.Path -PercentComplete (100 * $i / $sources.Count)
         $file = Join-Path $game $source.Path
-        Assert-Sha256 $file $source.Sha256 "$($source.Path) does not match the verified __SOURCE__ file."
+        Assert-Sha256 $file $source.Sha256 "$($source.Path) does not match the verified __GAME__ file."
         # TODO: Convert the source into the files __PARENT__ reads, inside $target.
     }
     Write-Progress -Activity 'Converting __THINGLOWER__' -Completed
@@ -56,12 +56,12 @@ try {
     $image = Write-PackImage $target @((Join-Path $PSScriptRoot 'cover.png'))
     Write-PackInfo $target '__GAME__' $modInfo.version '' "Imported from the user's __GAME__ install" `
         'Personal use only. Do not redistribute.' '' '__THING__ from __GAME__.' $image
-    Write-PackFomod $package "$($modInfo.name) - __SOURCE__ __THING__" $modInfo.author $modInfo.version `
+    Write-PackFomod $package "$($modInfo.name) - __GAME__ __THING__" $modInfo.author $modInfo.version `
         "__THING__ from __GAME__. Requires $($modInfo.name) $($modInfo.version) or later." `
         $modInfo.category $modInfo.name $modInfo.version @($packFolder) (Join-Path $PSScriptRoot 'cover.png')
     Write-Host "Creating $(Split-Path $OutputPath -Leaf)..."
     Write-LocalImportPackage $package $OutputPath
-    Write-Host 'Built the __SOURCE__ __THINGLOWER__ ZIP.'
+    Write-Host 'Built the __GAME__ __THINGLOWER__ ZIP.'
     Write-Host $OutputPath
 } finally {
     Remove-ImportScratch $scratch '__PREFIX__'

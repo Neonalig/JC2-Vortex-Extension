@@ -23,7 +23,7 @@ def stage_variants(builder, game, stage, mod, variants, stock):
     defaults = dict(sorted(tool["DEFAULTS"].items()))
     requires = variants.get("requires", {})
     choices = {key: ordered(tool, choice) for key, choice in variants.get("choices", {}).items()}
-    target = stage / "JC2AssetComposition" / "mods"
+    target = stage / "AssetComposition" / "mods"
     payload = target / mod
     payload.mkdir(parents=True)
     contributions = {}
@@ -38,7 +38,7 @@ def stage_variants(builder, game, stage, mod, variants, stock):
         output = scratch / "pda.blz"
         output.write_bytes(tool["build"](game, None, settings))
         stage_blz(stock, output, scratch, mod, patches=True)
-        folder = scratch / "JC2AssetComposition" / "mods"
+        folder = scratch / "AssetComposition" / "mods"
         entries = json.loads((folder / (mod + ".jc2mod.json")).read_bytes())["contributions"]
         for entry in entries:
             for op in entry["operations"]:

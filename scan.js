@@ -154,7 +154,7 @@ async function scan(root) {
     for (const entry of await entries(dir)) {
       const name = entry.name.toLowerCase();
       const file = path.join(dir, entry.name);
-      if (entry.isDirectory() && name !== 'jc2assetcomposition-generated') await walk(file);
+      if (entry.isDirectory() && name !== 'assetcomposition-generated') await walk(file);
       if (!entry.isFile() || name === '__folder_managed_by_vortex'
           || /^(separate_files\.(arc|tab)|desktop\.ini|thumbs\.db)$/.test(name)
           || /\.(disabled|vortex_backup)$/.test(name)) continue;
@@ -171,7 +171,7 @@ async function scan(root) {
   const files = await names(root);
   const plugins = [...files, ...await names(path.join(root, 'scripts')), ...await names(path.join(root, 'plugins'))];
   const count = plugins.filter(n => n.endsWith('.asi')).length;
-  const composer = plugins.includes('jc2assetcomposition.asi');
+  const composer = plugins.includes('assetcomposition.asi');
   const ac = path.join(root, framework);
   const enabled = (await names(ac)).includes('compose.enabled');
   const ids = new Map();
@@ -208,8 +208,8 @@ async function scan(root) {
   if ((count || manifests.length) && loader !== 'Missing' && !loader.startsWith('Ultimate')) {
     issues.push('Verify the existing loader supports Win32 InitializeASI.');
   }
-  if (manifests.length && !composer) issues.push('Install JC2 Asset Composition for the deployed manifests.');
-  if (manifests.length && composer && !enabled) issues.push('Composition disabled. Check JC2AssetComposition/compose.enabled.');
+  if (manifests.length && !composer) issues.push('Install Asset Composition for the deployed manifests.');
+  if (manifests.length && composer && !enabled) issues.push('Composition disabled. Check AssetComposition/compose.enabled.');
   let compatibleFramework = false;
   let rebuildsMips = false;
   try {

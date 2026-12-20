@@ -65,7 +65,7 @@ function buildAssets(project, stage, output, version) {
   checkCover(coverSource);
   const manifest = JSON.parse(fs.readFileSync(path.join(project, 'fomod.json'), 'utf8'));
   assert(/^[ -z|~]+$/.test(manifest.description), 'The description must be printable ASCII without braces');
-  assert(!/Requires (?:a Win32 ASI loader|JC2 Asset Composition)|Configure options in the in-game Mods menu/
+  assert(!/Requires (?:a Win32 ASI loader|Asset Composition)|Configure options in the in-game Mods menu/
     .test(manifest.description), 'The builder writes the loader, framework and Mods menu sentences');
   const info = { name: manifest.name ?? path.basename(path.resolve(project)), version,
     author: require('../info.json').author, category: manifest.category, description: manifest.description,
@@ -80,12 +80,12 @@ function buildAssets(project, stage, output, version) {
   if (descriptor.frameworkVersion) {
     const minimum = descriptor.frameworkVersion;
     assert(/^\d+\.\d+\.\d+$/.test(minimum), 'Invalid framework version');
-    info.requires = { ...info.requires, 'JC2 Asset Composition': '>=' + minimum };
+    info.requires = { ...info.requires, 'Asset Composition': '>=' + minimum };
     info.description += ' Configure options in the in-game Mods menu.';
   }
   if (files.some(name => name.endsWith('.asi'))) info.description += ' Requires a Win32 ASI loader.';
   if (descriptor.frameworkVersion)
-    info.description += ' Requires JC2 Asset Composition ' + descriptor.frameworkVersion + ' or later.';
+    info.description += ' Requires Asset Composition ' + descriptor.frameworkVersion + ' or later.';
   assert(!files.some(name => name.endsWith('.ini')), 'Settings must be managed in game');
   assert(!files.some(name => /(?:^|[\\/]|-)install\.md$/i.test(name)), 'Installation instructions belong on the mod page');
   assert(/^\d+\.\d+\.\d+$/.test(version), 'Expected a single release version');

@@ -33,7 +33,7 @@ if ($version -cnotmatch '^\d+\.\d+\.\d+$') { throw "Could not read the $Project 
 $manifest = Get-Content -LiteralPath (Join-Path $repo 'fomod.json') -Raw | ConvertFrom-Json
 $author = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../info.json') -Raw | ConvertFrom-Json).author
 $name = $manifest.PSObject.Properties['name'] ? $manifest.name : $Project
-$package = $manifest.PSObject.Properties['package'] ? $manifest.package : ('JC2-' + ($Project -replace ' ', '-'))
+$package = $manifest.PSObject.Properties['package'] ? $manifest.package : ($name -replace ' ', '-')
 $archive = "$package-$($config.title -replace ' ', '-')"
 
 $stage = Join-Path ([IO.Path]::GetTempPath()) ('importer-build-' + [Guid]::NewGuid())
