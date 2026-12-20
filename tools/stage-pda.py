@@ -1,4 +1,4 @@
-"""Build the PDA payloads selected by the installed INI."""
+"""Build the PDA payloads a project's fomod.json declares."""
 
 from hashlib import sha256
 from itertools import product
@@ -8,27 +8,31 @@ import runpy
 import sys
 
 
-def stage_variants(builder, game, stage, mod, stock):
+def ordered(tool, choice):
+    initial = tool[choice["default"]]
+    return (initial, *(value for value in tool[choice["values"]] if value != initial))
+
+
+def stage_variants(builder, game, stage, mod, variants, stock):
     tool = runpy.run_path(str(builder))
-    if mod == "jc2.black-market-weapon-icons":
+    if variants is None:
         output = stage.parent / "pda.blz"
         output.write_bytes(tool["build"](game, None))
         stage_blz(stock, output, stage, mod, patches=True)
         return
     defaults = dict(sorted(tool["DEFAULTS"].items()))
-    stem, section = ("JC2PanauMapTools", "Map")
+    requires = variants.get("requires", {})
+    choices = {key: ordered(tool, choice) for key, choice in variants.get("choices", {}).items()}
     target = stage / "JC2AssetComposition" / "mods"
     payload = target / mod
     payload.mkdir(parents=True)
-    choices = {}
-    initial_mode = tool["DEFAULT_SHRINK_MODE"]
-    modes = (initial_mode, *(mode for mode in tool["SHRINK_MODES"] if mode != initial_mode))
-    for bits, mode in product(product("01", repeat=len(defaults)), modes):
+    contributions = {}
+    for bits, *picks in product(product("01", repeat=len(defaults)), *choices.values()):
         settings = dict(zip(defaults, (bit == "1" for bit in bits), strict=True))
-        if settings["FogOfWar"] and not settings["CloserZoom"]:
+        if any(settings[flag] and not settings[needed] for flag, needed in requires.items()):
             continue
-        settings["ShrinkIcons"] = mode
-        key = "".join(bits) + str(modes.index(mode))
+        settings.update(zip(choices, picks))
+        key = "".join(bits) + "".join(str(values.index(pick)) for values, pick in zip(choices.values(), picks))
         scratch = stage.parent / key
         scratch.mkdir()
         output = scratch / "pda.blz"
@@ -42,21 +46,22 @@ def stage_variants(builder, game, stage, mod, stock):
                 digest = sha256(data).hexdigest()
                 op["payload_sha256"] = digest
                 (payload / (digest + ".bin")).write_bytes(data)
-        choices[key] = entries
-    options = {"file": stem, "section": section, "flags": defaults}
-    options["choices"] = {"ShrinkIcons": modes}
-    options["requires"] = {"FogOfWar": "CloserZoom"}
-    manifest = {"version": 1, "id": mod, "settings": options, "contributions": choices}
+        contributions[key] = entries
+    options = {"file": variants["file"], "section": variants["section"], "flags": defaults}
+    options["choices"] = choices
+    options["requires"] = requires
+    manifest = {"version": 1, "id": mod, "settings": options, "contributions": contributions}
     (target / (mod + ".jc2mod.json")).write_text(json.dumps(manifest, separators=(",", ":")) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
-    builder, game, stage = map(Path, sys.argv[1:4])
-    mod = sys.argv[4]
+    project, game, stage = map(Path, sys.argv[1:4])
+    build = json.loads((project / "fomod.json").read_text(encoding="utf-8"))["build"]
+    builder = project / build["script"]
     sys.path.insert(0, str(builder.resolve().parent))
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Asset Composition/tools"))
     from pda_bundle import read_pda
     from stage_blz import stage_blz
 
     stock = read_pda(game)
-    stage_variants(builder, game, stage, mod, stock)
+    stage_variants(builder, game, stage, build["id"], build.get("variants"), stock)

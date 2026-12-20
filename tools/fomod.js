@@ -3,8 +3,6 @@ const path = require('path');
 const assert = require('assert/strict');
 const { escapeXml, writePackage, file } = require('../fomod-package');
 
-const { metadata } = require('./metadata');
-
 function checkCover(file) {
   const png = fs.readFileSync(file);
   assert(png.length >= 33 && png.toString('hex', 0, 8) === '89504e470d0a1a0a' &&
@@ -12,12 +10,12 @@ function checkCover(file) {
     'Expected a 1280 x 720 PNG cover: ' + file);
 }
 
-function buildAssets(project, stage, output, id, version) {
+function buildAssets(project, stage, output, version) {
   checkCover(path.join(project, 'artwork', 'cover.png'));
-  const customFile = path.join(project, 'fomod.json');
-  const custom = fs.existsSync(customFile) ? JSON.parse(fs.readFileSync(customFile, 'utf8')) : null;
-  const info = custom ? { name: project, version, author: require('../info.json').author,
-    category: custom.category, description: custom.description, requires: custom.requires } : metadata(id, version);
+  const manifest = JSON.parse(fs.readFileSync(path.join(project, 'fomod.json'), 'utf8'));
+  const info = { name: manifest.name ?? path.basename(path.resolve(project)), version,
+    author: require('../info.json').author, category: manifest.category, description: manifest.description,
+    requires: manifest.requires };
   const files = fs.readdirSync(stage, { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile())
     .map(entry => path.relative(stage, path.join(entry.parentPath, entry.name)).replaceAll(path.sep, '\\'))
@@ -47,7 +45,6 @@ function buildAssets(project, stage, output, id, version) {
 if (require.main === module) {
   const [mode, ...args] = process.argv.slice(2);
   if (mode === '--check-cover') checkCover(args[0]);
-  else if (mode === '--assets') buildAssets(...args);
   else buildAssets(mode, ...args);
 }
 module.exports = { writePackage, file };

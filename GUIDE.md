@@ -15,7 +15,7 @@ Vortex checks Steam libraries, GOG installations and Windows registry entries. T
 
 - Fix downloads Win32 Ultimate ASI Loader 9.7.4 from GitHub through Vortex. The extension checks the ZIP and DLL hashes before enabling the mod. Existing dinput8.dll files block the shortcut. Check other loaders manually before adding a second one.
 - Find Framework opens Nexus Mods when deployed manifests need JC2 Asset Composition. Install the framework and dependent mods together, then deploy. It requires a Win32 ASI loader supporting InitializeASI and the x86 Visual C++ runtime. The framework supplies compose.enabled.
-- Generate Patch creates a User-Generated mod that enables 4 GB addressing on 64-bit Windows. It changes the Win32 large-address flag and recalculates the full PE checksum. This invalidates any Windows signature. An unrecognized build may fail to launch. Check Setup shows the build and logs its SHA-256.
+- Generate Patch creates a User-Generated mod that enables 4 GB addressing on 64-bit Windows. It changes the Win32 large-address flag and recalculates the full PE checksum. This invalidates any Windows signature. Check Setup shows the build and logs its SHA-256.
 - Purge Mods removes deployed files and restores the original executable from JustCause2.exe.vortex_backup. Deploy Mods reapplies enabled mods. After a Steam update, remove the old patch mod and generate a new one. Keep the generated patch local. It contains your copy of JustCause2.exe.
 - Restore Original is only for legacy manual patches. It requires a matching JustCause2.exe.jc2-original or JustCause2.exe.Backup that reproduces the current executable exactly.
 - Open Dropzone opens the live folder. The scan leaves manual files and generated caches in place.
@@ -42,7 +42,7 @@ DXVK requires a [compatible Vulkan GPU and driver](https://github.com/doitsujin/
 
 [Steam depot 8191](https://steamdb.info/depot/8191/) marks the executable as custom. Other copies can differ. [GOG builds](https://content-system.gog.com/products/1833855510/os/windows/builds?generation=2) 54788184799797594 and 59119235756068571 share the same executable hash in their file manifests.
 
-Unknown hashes require a structurally valid x86 PE32 application with JC2 resource strings and explicit confirmation. These checks do not authenticate the publisher. Already enabled executables are left alone. A compatible PE header does not guarantee that an ASI plugin supports the same game build.
+Any structurally valid x86 PE32 application can be patched. Already enabled executables are left alone.
 
 ## Overrides
 
@@ -79,13 +79,42 @@ Vortex handles fomod/ModuleConfig.xml. Use paths relative to the game folder. Se
 
 Each ZIP supports Vortex and manual installation. For a manual install, extract the game files beside JustCause2.exe. The root INI has the recommended settings. You can skip the fomod folder.
 
-Run `build-fomods.ps1` with PowerShell 7.4, Node 22, CMake and MSVC Win32 to package sibling ASI projects. Use `-Project Wingsuit` to build just one. Each ZIP appears in the corresponding `releases` folder. Reinstall in Vortex to change installer options.
+Run `build-fomods.ps1` with PowerShell 7.4, Node 22, CMake and MSVC Win32 to package every sibling folder whose `fomod.json` has a `build` section. Use `-Project Wingsuit` to build just one, by folder name. Each ZIP appears in the corresponding `releases` folder. Reinstall in Vortex to change installer options.
+
+### Project manifest
+
+Each project's `fomod.json` holds its installer metadata, build and cover settings. The scripts hold no project names.
+
+```json
+{
+  "name": "Parachute Improvements",
+  "package": "JC2-Parachute-Improvements",
+  "category": "Movement",
+  "description": "Keep momentum during grapple launches.",
+  "requires": { "JC2 Asset Composition": ">=0.7.5" },
+  "build": { "kind": "cmake", "needs": ["vcpkg"], "configure": ["-DJC2_GAME_PATH:PATH={game}"] },
+  "cover": { "source": "<URL or Steam screenshot path>", "sha256": "<hash>", "options": { "Top": "PARACHUTE", "Bottom": "IMPROVEMENTS", "Caption": "Keep your momentum" } }
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `name` | Mod name in `info.xml`. Defaults to the folder name. |
+| `package` | ZIP name before the version. Defaults to `JC2-` plus the folder name with hyphens. |
+| `category`, `description`, `requires` | Installer metadata. See Cross-mod dependencies. |
+| `build.kind` | `cmake` packages the CMake install stage. `pda` also stages PDA payloads from `build.script` under mod id `build.id`. `python` runs `build.script --game <path>`, which prints the ZIP path last. |
+| `build.variants` | PDA only. Stages one payload per setting combination: `file` and `section` of the settings, `choices` naming builder constants (`{ "Key": { "values": "CONST", "default": "CONST" } }`) and `requires` flag pairs. Flags come from the builder's `DEFAULTS`. |
+| `build.needs` | `game` requires `-GamePath`. `vcpkg` requires `VCPKG_ROOT` and links zlib and nlohmann-json statically. |
+| `build.configure` | Extra CMake configure arguments. `{game}` becomes the game path. |
+| `cover` | Cover artwork settings for `tools/new-cover.ps1`. |
+
+The version comes from the CMake project version.
 
 Diagnostic Logging starts disabled in release installers. Create an empty `JC2-Diagnostics-On.txt` beside `JustCause2.exe` to preselect Enabled. Preview and Debug installers show Enabled as the required choice.
 
-Supply `-GamePath` with the Steam game directory to include Panau Map Tools and Black Market Improvements (project folder `Black Market Weapon Icons`). Both use Python 3.10+ and ship separate manifests. Use `-Configuration Release -Preview` for optimized previews with logging enabled. The map installer offers a frame rate fix, cursor zoom, wheel inversion, edge panning and Fog of War. Disable Fog of War to choose the zoom limit. Each PDA mod reads its root INI at startup. Select either with `-Project`. Remove old loose PDA bundles before testing.
+Supply `-GamePath` with the Steam game directory to include projects that need the game, such as Panau Map Tools and Black Market Improvements (project folder `Black Market Weapon Icons`). Without it they are skipped with a warning. `build-pda-fomods.ps1` builds every `pda` project. PDA builders use Python 3.10+ and ship separate manifests. Use `-Configuration Release -Preview` for optimized previews with logging enabled. The map installer offers a frame rate fix, cursor zoom, wheel inversion, edge panning and Fog of War. Disable Fog of War to choose the zoom limit. Each PDA mod reads its root INI at startup. Select either with `-Project`. Remove old loose PDA bundles before testing.
 
-Set `VCPKG_ROOT` for Asset Composition. Deploy Asset Composition 0.7.15 or later before installing dependent mods. Enable Startup Toasts for successful gameplay installer timings. Failures and timeouts appear automatically.
+Set `VCPKG_ROOT` for projects that need vcpkg. Deploy Asset Composition 0.7.15 or later before installing dependent mods. Enable Startup Toasts for successful gameplay installer timings. Failures and timeouts appear automatically.
 
 Recommended choices match the standalone settings. Vanilla marks the original game behaviour for that option. Parachute Improvements defaults to Glide Carry, Stock Pull and native Reel In. Wingsuit defaults to standard flight with the booster off.
 
@@ -164,15 +193,10 @@ Use only Just Cause 2 screenshots or official Just Cause 2 images for covers. Ad
 
 ### Cover artwork
 
-Use tools/new-cover.ps1 to lay out a 1280 x 720 PNG. Record the source, SHA-256 and layout settings in tools/cover-sources.json. Local Steam screenshot paths start inside the account's userdata folder. Steam store screenshots come from app 8190.
+Record the source, SHA-256 and layout in the project's `fomod.json` `cover` section, then run tools/new-cover.ps1 to lay out a 1280 x 720 PNG. Local Steam screenshot paths start inside the account's userdata folder. Steam store screenshots come from app 8190. `options` takes `Top`, `Bottom`, `Caption`, and optionally `Label`, `Accent`, `Background`, `Scale`, `X` and `Y`, in pixels on the cover. `output` defaults to `artwork/cover.png`.
 
 ```powershell
-$entry = (Get-Content ./tools/cover-sources.json -Raw | ConvertFrom-Json -AsHashtable)['Hoverboard']
-$photo = './build/hoverboard-source.jpg'
-Invoke-WebRequest $entry.Source -OutFile $photo
-if ((Get-FileHash $photo).Hash -ne $entry.SHA256) { throw 'Unexpected screenshot' }
-$options = $entry.Options
-./tools/new-cover.ps1 -Source $photo -Output (Join-Path .. $entry.Output) @options
+./tools/new-cover.ps1 -Project 'Hoverboard'
 ```
 The shared builder runs CTest and packages a Release build. Diagnostic logging is a setting in the Mods menu.
 

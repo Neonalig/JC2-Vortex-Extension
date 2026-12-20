@@ -132,8 +132,7 @@ function main(context) {
       if (kind === 'patch') {
         if (result.patch !== 'Available') return;
         const confirm = await api.showDialog('question', generatePatch, {
-          text: 'Generate a 4 GB patch from your copy of JustCause2.exe? The patched copy loses its Windows signature.' +
-            (!result.build ? '\n\nUnrecognized JC2 build. Only continue if you trust this copy.\nSHA-256: ' + result.digest : ''),
+          text: 'Generate a 4 GB patch from your copy of JustCause2.exe? The patched copy loses its Windows signature.',
         }, [{ label: 'Cancel' }, { label: generatePatch }]);
         if (confirm.action !== generatePatch) return;
       } else if (kind === 'dxvk') {

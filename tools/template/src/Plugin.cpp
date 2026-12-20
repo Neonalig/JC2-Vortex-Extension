@@ -8,12 +8,6 @@ namespace
 {
 jc2::logging::Live logFile;
 
-bool Supported(const IMAGE_NT_HEADERS32& nt)
-{
-    return nt.Signature == IMAGE_NT_SIGNATURE && nt.FileHeader.Machine == IMAGE_FILE_MACHINE_I386 &&
-        nt.FileHeader.TimeDateStamp == 0x4C1B5791 && nt.OptionalHeader.SizeOfImage == 0x10D2000;
-}
-
 /// Returns the hotkey virtual-key code, or 0 when unbound.
 inline UINT Hotkey(const wchar_t* ini)
 {
@@ -32,14 +26,8 @@ extern "C" __declspec(dllexport) void __cdecl InitializeASI()
         return;
     const auto root = std::filesystem::path(exe).parent_path();
     const auto ini = jc2::SettingsFile(root, "mod.id");
-    const auto image = reinterpret_cast<const BYTE*>(GetModuleHandleW(nullptr));
-    const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
-    const bool supported = dos && dos->e_magic == IMAGE_DOS_SIGNATURE &&
-        Supported(*reinterpret_cast<const IMAGE_NT_HEADERS32*>(image + dos->e_lfanew));
     logFile.Begin((root / L"PluginId.log").c_str(), jc2::logging::Enabled(ini.c_str(), L"General"));
-    logFile.Write(!supported ? "Mod Title " MOD_VERSION " unsupported executable." : "Mod Title " MOD_VERSION " loaded.");
-    if (!supported)
-        return;
+    logFile.Write("Mod Title " MOD_VERSION " loaded.");
     if (!jc2::ScheduleStartup("PluginId::Install", [] {
         // TODO: Install gameplay callbacks and return their result. Read the key with Hotkey().
         return true;

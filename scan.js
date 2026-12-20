@@ -231,7 +231,6 @@ async function scan(root) {
   }
   await checkArchives(root, issues);
   const { patch, digest, build } = await inspect(root);
-  if (count && !build?.startsWith('Steam')) issues.push('Check ASI compatibility. The JC2 plugins were tested on Steam 1.0.0.2.');
   const diagnostics = issues.slice();
   if (loader === 'Missing') issues.push('Install the Win32 ASI loader.');
   if (patch === 'Available') issues.push('4 GB patch available.');

@@ -34,7 +34,7 @@ async function originalFor(root, digest) {
     try {
       const data = await readExe(file);
       const info = headers(data);
-      if (!info || info.enabled || (!info.identity && !builds.has(hash(data)))) continue;
+      if (!info || info.enabled) continue;
       if (hash(enable(data)) === digest) return data;
     } catch (err) {
       if (err.code !== 'ENOENT') throw err;
@@ -53,7 +53,7 @@ async function inspect(root) {
   const original = info?.enabled && !managed ? await originalFor(root, digest) : undefined;
   const build = builds.get(original ? hash(original) : digest);
   let patch = 'Unsupported executable';
-  if (info && (build || info.identity)) {
+  if (info) {
     patch = info.enabled ? (original ? 'Patched (restorable)' : 'Already enabled') : 'Available';
   }
   if (managed) patch = info?.enabled ? 'Enabled via Vortex' : 'Executable override';
@@ -63,7 +63,7 @@ async function inspect(root) {
 async function prepare(root, expected) {
   const original = await readExe(path.join(root, 'JustCause2.exe'));
   const info = headers(original);
-  if (hash(original) !== expected || !info || info.enabled || (!info.identity && !builds.has(expected))) {
+  if (hash(original) !== expected || !info || info.enabled) {
     throw new Error('Unexpected JustCause2.exe. Run Check Setup again.');
   }
   const data = enable(original);

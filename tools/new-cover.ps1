@@ -1,19 +1,31 @@
 #Requires -Version 7.4
-param(
-    [Parameter(Mandatory)][string]$Source,
-    [Parameter(Mandatory)][string]$Output,
-    [Parameter(Mandatory)][string]$Top,
-    [Parameter(Mandatory)][string]$Bottom,
-    [Parameter(Mandatory)][string]$Caption,
-    [string]$Label = 'JUST CAUSE 2',
-    [string]$Accent = '#A5ECFF',
-    [string]$Background = '#0C1C2B',
-    [ValidateRange(1, 10)][double]$Scale = 1,
-    [int]$X = 0,
-    [int]$Y = 0
-)
+param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z][A-Za-z0-9]*( [A-Za-z0-9]+)*$')][string]$Project)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
+
+$root = Join-Path (Split-Path (Split-Path $PSScriptRoot)) $Project
+$cover = (Get-Content -Raw -LiteralPath (Join-Path $root 'fomod.json') | ConvertFrom-Json -AsHashtable).cover
+if (!$cover) { throw "$Project/fomod.json has no cover section." }
+$o = @{ Label = 'JUST CAUSE 2'; Accent = '#A5ECFF'; Background = '#0C1C2B'; Scale = 1; X = 0; Y = 0 }
+foreach ($key in $cover.options.Keys) { $o[$key] = $cover.options[$key] }
+$Output = Join-Path $root ($cover.output ?? 'artwork/cover.png')
+if ($cover.source -match '^https://') {
+    $Source = Join-Path (Split-Path $PSScriptRoot) "build/covers/$($cover.sha256).jpg"
+    if (!(Test-Path -LiteralPath $Source)) {
+        New-Item -ItemType Directory -Force (Split-Path $Source) | Out-Null
+        Invoke-WebRequest $cover.source -OutFile $Source
+    }
+} else {
+    # Local Steam screenshots are relative to the account's userdata folder.
+    $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam').SteamPath
+    $Source = Get-ChildItem -Directory (Join-Path $steam 'userdata') |
+        ForEach-Object { Join-Path $_.FullName $cover.source } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (!$Source) { throw "Missing Steam screenshot $($cover.source)." }
+}
+if ((Get-FileHash -LiteralPath $Source).Hash -ne $cover.sha256) { throw "Unexpected cover source $Source." }
+$Label, $Accent, $Background, $Scale, $X, $Y, $Top, $Bottom, $Caption =
+    $o.Label, $o.Accent, $o.Background, [double]$o.Scale, [int]$o.X, [int]$o.Y, $o.Top, $o.Bottom, $o.Caption
+if (!$Top -or !$Bottom -or !$Caption) { throw 'Cover options need Top, Bottom and Caption.' }
 
 function Write-CoverText($Text, $Face, $Left, $Height, $MaxWidth, $MaxHeight, $Ink, $Style = 0) {
     $family = [Drawing.FontFamily]::new($Face)

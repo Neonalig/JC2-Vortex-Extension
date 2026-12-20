@@ -3,5 +3,8 @@
     "JC2 Asset Composition": ">=0.9.8"
   },
   "category": "",
-  "description": ""
+  "description": "",
+  "build": {
+    "kind": "cmake"
+  }
 }

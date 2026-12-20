@@ -16,7 +16,6 @@ function headers(data) {
   const headerSize = data.readUInt32LE(optional + 60);
   const directories = data.readUInt32LE(optional + 92);
   if (headerSize < sections + count * 40 || headerSize > data.length || 96 + directories * 8 > size) return;
-  let identity = false;
   let code = false;
   for (let i = 0; i < count; i++) {
     const offset = sections + i * 40;
@@ -25,11 +24,6 @@ function headers(data) {
     if (!length) continue;
     if (start < headerSize || start + length > data.length) return;
     if (data.readUInt32LE(offset + 36) & 0x20000000) code = true;
-    if (data.toString('ascii', offset, offset + 5) === '.rsrc') {
-      const resources = data.subarray(start, start + length);
-      identity = ['JustCause2.exe', 'Just Cause 2', 'Avalanche Studios']
-        .every(value => resources.includes(value + '\0', 0, 'utf16le'));
-    }
   }
   if (!code) return;
   if (directories > 4) {
@@ -37,7 +31,7 @@ function headers(data) {
     const length = data.readUInt32LE(optional + 132);
     if (length && (certificate < headerSize || certificate + length > data.length)) return;
   }
-  return { flags: pe + 22, checksum: optional + 64, enabled: Boolean(flags & LAA), identity };
+  return { flags: pe + 22, checksum: optional + 64, enabled: Boolean(flags & LAA) };
 }
 
 // Fold the sum of little-endian words with the four checksum bytes cleared.

@@ -1,0 +1,15 @@
+{
+  "cover": {
+    "source": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/8190/ss_8d164f548b7861512aa6e13cd8d274098ade7e92.1920x1080.jpg?t=1796387795",
+    "sha256": "0156DA1C8EBF8CD00EFEAB7BA69183956BD0613DCC7823E73D4C4DEBD47BCE5D",
+    "options": {
+      "Top": "DXVK",
+      "Bottom": "SUPPORT",
+      "Caption": "Run Just Cause 2 on Vulkan",
+      "X": 311,
+      "Accent": "#A6EDDA",
+      "Background": "#0B2220"
+    },
+    "output": "artwork/dxvk-cover.png"
+  }
+}
