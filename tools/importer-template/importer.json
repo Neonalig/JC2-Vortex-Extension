@@ -1,0 +1,6 @@
+{
+  "title": "__SOURCE__ __THINGSINGULAR__ Importer",
+  "files": ["Import __THING__.cmd", "Import-__SOURCE____THINGID__.ps1"],
+  "info": "__INFO__",
+  "readme": "README.txt"
+}
