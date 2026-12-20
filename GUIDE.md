@@ -213,6 +213,32 @@ The template requires Asset Composition 0.22.0. Register gameplay setup through 
 Declare the minimum framework version in `frameworkVersion` in the settings descriptor. The packager adds it to the installer requirements.
 Install a .jc2mod.json manifest and other runtime files under `JC2AssetComposition/mods` from CMake. The package contains every staged file, so stage no INI or INSTALL.md.
 
+## Packs
+
+Asset Composition 0.23.0 finds a mod's packs, lists them under one Mods menu setting and reports the packs in use, through `sdk/JC2Packs.h`. See the Packs API section of the Asset Composition README for the full reference.
+
+A pack kind is a folder under the game folder. Each subfolder is one pack and its folder name is the pack ID: 1 to 64 letters, digits, `-`, `+`, `.` or `_`, other than `Newest`.
+
+```
+<game>/JC2AssetComposition/GraphicsOptions/WaterTextures/
+  Base/   pack.json, normal_detail_a.dds, ...   built-in pack, shipped with the mod
+  JC3/    pack.json, normal_detail_a.dds, ...   one installed pack per Vortex mod
+```
+
+Each pack folder holds `pack.json`. Every field is optional text; `id` must match the folder name. Kinds may add their own fields, read with `PackKind::Field`. A folder without `pack.json` falls back to `[Pack] Name=` in `pack.ini`, then its folder name. Asset Composition logs and skips a folder with a bad name, invalid JSON, a non-text field or a mismatched `id`.
+
+```json
+{"id": "JC3", "name": "Just Cause 3", "version": "0.13.0", "author": "Avalanche Studios", "source": "Imported from the user's Just Cause 3 install", "licence": "Personal use only. Do not redistribute."}
+```
+
+Declare the setting in the descriptor, then register a `jc2::PackKind` from a startup task with the setting, the root folder, the select mode and the built-in pack ID.
+
+- **Single**: a `"choices": "runtime"` setting with `Newest` and the built-in ID as static choices. `Newest` picks the pack whose folder was created last. A saved pack that is not installed falls back to the built-in pack with a log line. The built-in folder is not listed as a choice. With fallback on, `Resolve(L"foam.dds")` returns a file the active pack lacks from the built-in folder.
+- **Toggles**: a `"control": "toggles"` setting with one toggle per group. A pack's group is its `group` field made an ID (`GTA V` is `gta-v`), or the pack ID. The setting stores the groups turned off, so new packs start on. `PackSet::Files` lists matching files in every pack in use.
+- `inspect` runs per pack folder during a scan. It can rename the pack or set its group, or return false to leave the folder out.
+- `changed` runs on the window thread after `Register` and whenever a save or rescan changes the packs in use. `Read`, `Resolve` and `Field` are thread safe.
+- Asset Composition rescans when a root folder's write time changes, checked every two seconds, so a Vortex deploy shows up in game. `Rescan` scans at once.
+
 ## Importers
 
 An importer turns files from the player's own copy of another game into an installable pack for one of our mods. Make one when the art, sound or data cannot be redistributed. The parent mod ships without it and lists whatever packs are installed.
@@ -239,7 +265,7 @@ An importer turns files from the player's own copy of another game into an insta
 ```
 
 3. Fill the TODOs in `Import-<Source><Thing>.ps1`: the source list and the conversion. Put heavy conversion in a C# file loaded with `Add-Type` and list it in `importer.json`.
-4. In the parent mod, list installed packs through a runtime choice (see below).
+4. In the parent mod, register the pack folder as a pack kind (see Packs).
 5. Run `importer/Build-ImporterZip.ps1`, extract the tool ZIP, run the launcher against the real game, check the pack and decline the Vortex install.
 6. Run `tools/test-importer-kit.ps1` before committing. It fails when a project's kit copy differs from the canonical one. `build-importer.ps1` refuses to package a drifted copy.
 
@@ -279,11 +305,9 @@ Errors are terminating `throw`s with a full sentence naming the fix, such as `Su
 
 A tool ZIP version always matches its parent's version. Rebuild it with every parent release.
 
-### Pack attribute and runtime choices
+### Pack descriptor
 
-Each pack folder holds a descriptor naming the pack, such as `pack.json` with `id`, `name`, `version` and `source`, or `pack.ini` with `[Pack] Name=`. Packs install side by side, one folder each.
-
-The parent mod scans its pack folder at startup and passes the packs to `jc2::SetSettingChoices` for a `"choices": "runtime"` dropdown, as Vehicle Improvements' Speedometer Style and Panau Radio's Radio Theme do, or a `toggles` setting, as Panau Radio's Station Packs do. Use `staticChoices` for packs the parent ships. A saved pack that is later uninstalled shows as Unavailable; fall back to a shipped pack.
+Write each pack's `pack.json` with `Write-PackInfo <folder> <name> <version> <author> <source> <licence> <group>`. The ID is the folder name; empty fields are left out. Set `group` where the parent toggles packs by group, such as Panau Radio's station packs by source game. Keep any file the parent's loader still reads, such as `pack.ini` or Panau Radio's `station.xml` `pack` attribute. See Packs for how the parent lists them.
 
 ### Packaging
 

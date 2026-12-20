@@ -52,12 +52,9 @@ try {
         # TODO: Convert the source into the files __PARENT__ reads, inside $target.
     }
     Write-Progress -Activity 'Converting __THINGLOWER__' -Completed
-    [ordered]@{
-        id = '__SOURCE__'
-        name = '__GAME__'
-        version = $modInfo.version
-        source = "Imported from the user's __GAME__ install"
-    } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $target 'pack.json') -Encoding utf8
+    # TODO: Name the source game's publisher as the author.
+    Write-PackInfo $target '__GAME__' $modInfo.version '' "Imported from the user's __GAME__ install" `
+        'Personal use only. Do not redistribute.'
     Write-PackFomod $package "$($modInfo.name) - __SOURCE__ __THING__" $modInfo.author $modInfo.version `
         "__THING__ from __GAME__. Requires $($modInfo.name) $($modInfo.version) or later." `
         $modInfo.category $modInfo.name $modInfo.version @($packFolder) (Join-Path $PSScriptRoot 'cover.png')

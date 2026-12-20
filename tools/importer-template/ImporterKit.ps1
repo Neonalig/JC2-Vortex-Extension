@@ -163,6 +163,19 @@ function Resolve-ImportOutput([string]$Path, [switch]$AllowExisting) {
     return $fullPath
 }
 
+# Writes pack.json, the Asset Composition pack descriptor, into a pack folder. The ID is the folder name. $Group names
+# the toggle the pack belongs to; empty fields are left out.
+function Write-PackInfo(
+    [string]$Folder, [string]$Name, [string]$Version, [string]$Author, [string]$Source, [string]$Licence, [string]$Group
+) {
+    $info = [ordered]@{ id = (Split-Path $Folder -Leaf) }
+    foreach ($field in @(('name', $Name), ('version', $Version), ('author', $Author), ('source', $Source),
+            ('licence', $Licence), ('group', $Group))) {
+        if ($field[1]) { $info[$field[0]] = $field[1] }
+    }
+    $info | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Folder 'pack.json') -Encoding utf8
+}
+
 # Writes fomod/info.xml, fomod/ModuleConfig.xml and fomod/cover.png into the package folder. $Folders are the
 # package's game-relative folders, installed as they are. The XML uses CRLF whatever the script's line endings.
 function Write-PackFomod(
