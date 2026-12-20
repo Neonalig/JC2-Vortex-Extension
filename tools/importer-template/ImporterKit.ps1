@@ -235,16 +235,83 @@ function Invoke-ImportParallel(
 }
 
 # Writes pack.json, the Asset Composition pack descriptor, into a pack folder. The ID is the folder name. $Group names
-# the toggle the pack belongs to; empty fields are left out.
+# the toggle the pack belongs to. $Image is a DDS file in the pack folder, from Write-PackImage. Empty fields are left out.
 function Write-PackInfo(
-    [string]$Folder, [string]$Name, [string]$Version, [string]$Author, [string]$Source, [string]$Licence, [string]$Group
+    [string]$Folder, [string]$Name, [string]$Version, [string]$Author, [string]$Source, [string]$Licence, [string]$Group,
+    [string]$Description, [string]$Image
 ) {
     $info = [ordered]@{ id = (Split-Path $Folder -Leaf) }
     foreach ($field in @(('name', $Name), ('version', $Version), ('author', $Author), ('source', $Source),
-            ('licence', $Licence), ('group', $Group))) {
+            ('licence', $Licence), ('description', $Description), ('image', $Image), ('group', $Group))) {
         if ($field[1]) { $info[$field[0]] = $field[1] }
     }
     $info | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Folder 'pack.json') -Encoding utf8
+}
+
+# Writes the pack's Mods menu preview to <Folder>/preview.dds and returns the file name for Write-PackInfo. $Layers
+# are image paths or System.Drawing bitmaps, drawn in order, centred and scaled to fit a $Size square.
+# <remarks>Uncompressed 32-bit BGRA DDS with a full mip chain. $Size is a power of two.</remarks>
+function Write-PackImage([string]$Folder, [object[]]$Layers, [int]$Size = 256) {
+    Add-Type -AssemblyName System.Drawing.Common
+    $canvas = [Drawing.Bitmap]::new($Size, $Size, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $stream = $null
+    try {
+        $graphics = [Drawing.Graphics]::FromImage($canvas)
+        try {
+            $graphics.InterpolationMode = 'HighQualityBicubic'
+            $graphics.PixelOffsetMode = 'HighQuality'
+            foreach ($layer in $Layers) {
+                $owned = $layer -isnot [Drawing.Image]
+                $image = if ($owned) { [Drawing.Image]::FromFile($layer) } else { $layer }
+                try {
+                    $scale = [Math]::Min($Size / $image.Width, $Size / $image.Height)
+                    $width = [int]($image.Width * $scale)
+                    $height = [int]($image.Height * $scale)
+                    $graphics.DrawImage($image, [int](($Size - $width) / 2), [int](($Size - $height) / 2), $width, $height)
+                } finally { if ($owned) { $image.Dispose() } }
+            }
+        } finally { $graphics.Dispose() }
+
+        $mips = [int][Math]::Log2($Size) + 1
+        $stream = [IO.File]::Create((Join-Path $Folder 'preview.dds'))
+        $writer = [IO.BinaryWriter]::new($stream)
+        $writer.Write([Text.Encoding]::ASCII.GetBytes('DDS '))
+        # Header: caps, height, width, pitch, pixel format and mip count; 32-bit BGRA with alpha; texture, mipmaps.
+        $header = [Collections.Generic.List[uint32]]::new([uint32[]](124, 0x2100F, $Size, $Size, ($Size * 4), 0, $mips))
+        $header.AddRange([uint32[]]::new(11))
+        $header.AddRange([uint32[]](32, 0x41, 0, 32, 0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000u, 0x401008, 0, 0, 0, 0))
+        foreach ($value in $header) { $writer.Write($value) }
+        $level = $canvas
+        for ($mip = 0; $mip -lt $mips; ++$mip) {
+            if ($mip) {
+                $side = $Size -shr $mip
+                $next = [Drawing.Bitmap]::new($side, $side, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
+                $graphics = [Drawing.Graphics]::FromImage($next)
+                try {
+                    $graphics.InterpolationMode = 'HighQualityBilinear'
+                    $graphics.PixelOffsetMode = 'HighQuality'
+                    $graphics.DrawImage($canvas, 0, 0, $side, $side)
+                } finally { $graphics.Dispose() }
+                if (-not [object]::ReferenceEquals($level, $canvas)) { $level.Dispose() }
+                $level = $next
+            }
+            $rect = [Drawing.Rectangle]::new(0, 0, $level.Width, $level.Height)
+            $bits = $level.LockBits($rect, 'ReadOnly', [Drawing.Imaging.PixelFormat]::Format32bppArgb)
+            try {
+                $row = [byte[]]::new($level.Width * 4)
+                for ($y = 0; $y -lt $level.Height; ++$y) {
+                    [Runtime.InteropServices.Marshal]::Copy([IntPtr]::Add($bits.Scan0, $y * $bits.Stride), $row, 0, $row.Length)
+                    $writer.Write($row)
+                }
+            } finally { $level.UnlockBits($bits) }
+        }
+        if (-not [object]::ReferenceEquals($level, $canvas)) { $level.Dispose() }
+        $writer.Flush()
+    } finally {
+        if ($stream) { $stream.Dispose() }
+        $canvas.Dispose()
+    }
+    return 'preview.dds'
 }
 
 # Writes fomod/info.xml, fomod/ModuleConfig.xml and fomod/cover.png into the package folder. $Folders are the

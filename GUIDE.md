@@ -215,7 +215,9 @@ Install a .jc2mod.json manifest and other runtime files under `JC2AssetCompositi
 
 ## Packs
 
-Asset Composition 0.23.0 finds a mod's packs, lists them under one Mods menu setting and reports the packs in use, through `sdk/JC2Packs.h`. See the Packs API section of the Asset Composition README for the full reference.
+Each pack is a folder named by its ID with an optional pack.json: id, name, version, author, source, licence, description, image (a DDS inside the pack folder) and group. Packs install side by side as separate Vortex mods. In the owning mod's Mods menu page the pack setting opens a page listing Newest Pack, the built-in pack and every installed pack with its version, and a detail panel with the pack's description, credits and image. Choose a pack and Accept Changes.
+
+Asset Composition 0.24.0 provides this through `sdk/JC2Packs.h`. See the Packs API section of the Asset Composition README for the full reference.
 
 A pack kind is a folder under the game folder. Each subfolder is one pack and its folder name is the pack ID: 1 to 64 letters, digits, `-`, `+`, `.` or `_`, other than `Newest`.
 
@@ -228,7 +230,7 @@ A pack kind is a folder under the game folder. Each subfolder is one pack and it
 Each pack folder holds `pack.json`. Every field is optional text; `id` must match the folder name. Kinds may add their own fields, read with `PackKind::Field`. A folder without `pack.json` falls back to `[Pack] Name=` in `pack.ini`, then its folder name. Asset Composition logs and skips a folder with a bad name, invalid JSON, a non-text field or a mismatched `id`.
 
 ```json
-{"id": "JC3", "name": "Just Cause 3", "version": "0.13.0", "author": "Avalanche Studios", "source": "Imported from the user's Just Cause 3 install", "licence": "Personal use only. Do not redistribute."}
+{"id": "JC3", "name": "Just Cause 3", "version": "0.13.0", "author": "Avalanche Studios", "source": "Imported from the user's Just Cause 3 install", "licence": "Personal use only. Do not redistribute.", "description": "Water normals, caustics and foam from Just Cause 3.", "image": "preview.dds"}
 ```
 
 Declare the setting in the descriptor, then register a `jc2::PackKind` from a startup task with the setting, the root folder, the select mode and the built-in pack ID.
@@ -307,7 +309,7 @@ A tool ZIP version always matches its parent's version. Rebuild it with every pa
 
 ### Pack descriptor
 
-Write each pack's `pack.json` with `Write-PackInfo <folder> <name> <version> <author> <source> <licence> <group>`. The ID is the folder name; empty fields are left out. Set `group` where the parent toggles packs by group, such as Panau Radio's station packs by source game. Keep any file the parent's loader still reads, such as `pack.ini` or Panau Radio's `station.xml` `pack` attribute. See Packs for how the parent lists them.
+Write each pack's `pack.json` with `Write-PackInfo <folder> <name> <version> <author> <source> <licence> <group> <description> <image>`. The ID is the folder name; empty fields are left out. Give a one-line description and a preview from `Write-PackImage <folder> <layers>`, which draws images or bitmaps into a 256 px `preview.dds` and returns its name. Set `group` where the parent toggles packs by group, such as Panau Radio's station packs by source game. Keep any file the parent's loader still reads, such as `pack.ini` or Panau Radio's `station.xml` `pack` attribute. See Packs for how the parent lists them.
 
 ### Packaging
 

@@ -52,9 +52,10 @@ try {
         # TODO: Convert the source into the files __PARENT__ reads, inside $target.
     }
     Write-Progress -Activity 'Converting __THINGLOWER__' -Completed
-    # TODO: Name the source game's publisher as the author.
+    # TODO: Draw the preview from a converted image that shows the pack, and name the source game's publisher as the author.
+    $image = Write-PackImage $target @((Join-Path $PSScriptRoot 'cover.png'))
     Write-PackInfo $target '__GAME__' $modInfo.version '' "Imported from the user's __GAME__ install" `
-        'Personal use only. Do not redistribute.'
+        'Personal use only. Do not redistribute.' '' '__THING__ from __GAME__.' $image
     Write-PackFomod $package "$($modInfo.name) - __SOURCE__ __THING__" $modInfo.author $modInfo.version `
         "__THING__ from __GAME__. Requires $($modInfo.name) $($modInfo.version) or later." `
         $modInfo.category $modInfo.name $modInfo.version @($packFolder) (Join-Path $PSScriptRoot 'cover.png')
