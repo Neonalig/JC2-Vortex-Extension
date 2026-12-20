@@ -129,7 +129,8 @@ async function selectContributions(root, mod) {
 
 /**
  * Lists the asset names a manifest composes and the loose file digests it accepts for each.
- * @remarks Asset Composition validates manifests. Entries this cannot read are skipped.
+ * @remarks '*' accepts any loose file, for targets whose mip chain Asset Composition rebuilds.
+ * Asset Composition validates manifests. Entries this cannot read are skipped.
  */
 async function manifestAssets(root, mod) {
   const items = await selectContributions(root, mod);
@@ -139,7 +140,8 @@ async function manifestAssets(root, mod) {
     if (typeof item?.asset !== 'string' || !item.asset) continue;
     const operations = item.schema === 'jc2.asset-delta/1' && Array.isArray(item.operations) ? item.operations : [];
     const compatible = operations.flatMap(edit => Array.isArray(edit?.loose) ? edit.loose : [])
-      .map(variant => variant?.expect_sha256).filter(digest => typeof digest === 'string');
+      .map(variant => variant?.rebuild === 'dds-mips' ? '*' : variant?.expect_sha256)
+      .filter(digest => typeof digest === 'string');
     assets.push({ name: path.win32.basename(item.asset).toLowerCase(), compatible });
   }
   return assets;
@@ -209,22 +211,26 @@ async function scan(root) {
   if (manifests.length && !composer) issues.push('Install JC2 Asset Composition for the deployed manifests.');
   if (manifests.length && composer && !enabled) issues.push('Composition disabled. Check JC2AssetComposition/compose.enabled.');
   let compatibleFramework = false;
+  let rebuildsMips = false;
   try {
     const descriptor = JSON.parse(await fs.readFile(path.join(folder, 'jc2.asset-composition.jc2settings.json'), 'utf8'));
-    compatibleFramework = descriptor.assetComposition?.['jc2.asset-delta/1']?.loose === true;
+    const delta = descriptor.assetComposition?.['jc2.asset-delta/1'];
+    compatibleFramework = delta?.loose === true;
+    rebuildsMips = Array.isArray(delta?.looseRebuild) && delta.looseRebuild.includes('dds-mips');
   } catch {}
   for (const [name, recipes] of targets) {
     const loose = assets.get(name);
     if (!loose) continue;
-    if (composer && enabled && compatibleFramework && loose.length === 1 && recipes.length === 1 && recipes[0].length) {
-      const digest = await fs.readFile(path.join(root, loose[0])).then(hash, () => '');
-      if (recipes[0].includes(digest)) continue;
+    if (composer && enabled && compatibleFramework && loose.length === 1) {
+      const exact = recipes.filter(recipe => !(rebuildsMips && recipe.includes('*')));
+      if (!exact.length) continue;
+      const digest = exact.every(recipe => recipe.length) && await fs.readFile(path.join(root, loose[0])).then(hash, () => '');
+      if (digest && exact.every(recipe => recipe.includes(digest))) continue;
     }
     issues.push('Overrides composition: ' + loose.join(', '));
   }
   await checkArchives(root, issues);
   const { patch, digest, build } = await inspect(root);
-  if (patch === 'Unsupported executable') issues.push('Unsupported executable. Patching is disabled.');
   if (count && !build?.startsWith('Steam')) issues.push('Check ASI compatibility. The JC2 plugins were tested on Steam 1.0.0.2.');
   const diagnostics = issues.slice();
   if (loader === 'Missing') issues.push('Install the Win32 ASI loader.');

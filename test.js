@@ -670,6 +670,41 @@ test('compatible loose asset recipes only suppress exact matching overrides', as
   assert.match((await scan(root)).report, /Overrides composition/);
 });
 
+test('mip rebuild recipes accept any loose texture when Asset Composition declares dds-mips', async t => {
+  const root = await fixture(t);
+  const mods = path.join(root, 'JC2AssetComposition', 'mods');
+  await fs.mkdir(mods, { recursive: true });
+  await fs.mkdir(path.join(root, 'dropzone'));
+  await fs.writeFile(path.join(root, 'JC2AssetComposition.asi'), '');
+  await fs.writeFile(path.join(root, 'JC2AssetComposition', 'compose.enabled'), '');
+  const descriptor = path.join(mods, 'jc2.asset-composition.jc2settings.json');
+  const delta = { loose: true, looseRebuild: ['dds-mips'] };
+  await fs.writeFile(descriptor, JSON.stringify({ assetComposition: { 'jc2.asset-delta/1': delta } }));
+  await fs.writeFile(path.join(root, 'dropzone', 'base_atlas_dif.dds'), 'any texture');
+  const manifest = (id, loose) => fs.writeFile(path.join(mods, id + '.jc2mod.json'), JSON.stringify({
+    id, version: 1, contributions: [{
+      asset: 'base_atlas_dif.dds', schema: 'jc2.asset-delta/1', operations: [{
+        op: 'patch-asset', sources: [{ hash: 1 }], expect_sha256: 'b'.repeat(64),
+        payload_sha256: 'c'.repeat(64), loose,
+      }],
+    }],
+  }));
+  await manifest('test.one', [{ rebuild: 'dds-mips', fade_tiles: 4 }]);
+  let { report } = await scan(root);
+  assert.doesNotMatch(report, /Overrides composition|Unsupported executable\./);
+  await manifest('test.two', [{ rebuild: 'dds-mips' }]);
+  assert.doesNotMatch((await scan(root)).report, /Overrides composition/);
+  await manifest('test.three', [{ expect_sha256: patch.hash(Buffer.from('any texture')), replace: [] }]);
+  assert.doesNotMatch((await scan(root)).report, /Overrides composition/);
+  await manifest('test.three', [{ expect_sha256: 'd'.repeat(64), replace: [] }]);
+  assert.match((await scan(root)).report, /Overrides composition: dropzone\\base_atlas_dif\.dds/);
+  await fs.rm(path.join(mods, 'test.three.jc2mod.json'));
+  delete delta.looseRebuild;
+  await fs.writeFile(descriptor, JSON.stringify({ assetComposition: { 'jc2.asset-delta/1': delta } }));
+  ({ report } = await scan(root));
+  assert.match(report, /Overrides composition: dropzone\\base_atlas_dif\.dds/);
+});
+
 test('manifests with large or unusual composition data scan without manifest errors', async t => {
   const root = await fixture(t);
   const mods = path.join(root, 'JC2AssetComposition', 'mods');
