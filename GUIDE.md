@@ -48,7 +48,10 @@ Any structurally valid x86 PE32 application can be patched. Already enabled exec
 
 Install mod ZIPs on Mods. Use Vortex conflict rules or individual file overrides to pick winners. Deploy after changing rules. JC2 resolves loose files by case-insensitive basename. A nested Dropzone/Textures/Sky.dds and a loose sky.dds both deploy to dropzone/sky.dds.
 
-- Common loose assets, ASI plugins, INIs, known loader DLLs, JC2 DLLs, sound/fmod banks and matching x_ ARC/TAB pairs are supported. Stock archive replacements are blocked. Unsupported files are skipped. Check unusual packages before deploying.
+- Common loose assets, ASI plugins, DLLs, INIs, sound/fmod banks and matching x_ ARC/TAB pairs are supported. Stock archive replacements are blocked.
+- Put Win32 DLLs beside the game's executable or under scripts or plugins. Vortex keeps subfolders under scripts and plugins. DLLs next to an EXE or MSI are treated as tool dependencies and skipped.
+- Package CFG, CONF and TOML files beside a DLL or ASI. Matching DAT and JSON files follow the plugin. For private dependencies, pair Example.dll or Example.asi with an Example folder. Example/lib/helper.dll keeps its path.
+- For other file types or destinations, use a FOMOD with explicit file mappings. Vortex uses the package's ModuleConfig.xml instead of guessing paths.
 - **Choose Components** installs whole folders. Check the selected folders before installing. Overlapping files require a single winner. For complex dependencies, use a FOMOD.
 - Keep each x_ pair together. Check Setup reports shared archive entries. Disable one conflicting pair or use a compatibility patch. Vortex cannot merge packed entries.
 - Move duplicate manual assets outside dropzone with JC2 closed. Reinstall the originals through Vortex for profile support. Purge Mods only removes managed files.

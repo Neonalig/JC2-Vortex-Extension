@@ -36,6 +36,37 @@ test('loose assets and paired plugin data have distinct destinations', () => {
     'dropzone\\jet.mvdoll', 'dropzone\\test.sst', 'scripts\\tools.asi', 'scripts\\tools\\data.json']);
 });
 
+test('loose libraries and plugin configuration work without a filename list', async () => {
+  const files = ['Pack/cudart.dll', 'Pack/CUFFT.DLL', 'Pack/dxvk.conf', 'Pack/ThirdParty.dll',
+    'Pack/ThirdParty.json', 'Pack/ThirdParty.dat', 'Pack/renderer.cfg', 'Pack/options.toml'];
+  const { instructions } = await install(plan(files), assert.fail);
+  assert.deepEqual(instructions, files.map(source => ({
+    type: 'copy', source, destination: path.win32.basename(source).toLowerCase(),
+  })));
+  assert.deepEqual([...plan(['foo.dll', 'bar.dll', 'unrelated.json']).keys()], ['foo.dll', 'bar.dll']);
+});
+
+test('nested DLL dependencies stay with their owner and variant', async () => {
+  const files = ['Pack/Fog.asi', 'Pack/Fog/lib/Helper.dll', 'Pack/Fog/lib/Helper.ini',
+    'Pack/Renderer.dll', 'Pack/Renderer/bin/codec.dll', 'Pack/scripts/UI/Font.dll',
+    'Pack/plugins/Input/Input.asi', 'Pack/plugins/Input/Input/bindings.json'];
+  const { instructions } = await install(plan(files), assert.fail);
+  assert.deepEqual(instructions.map(i => i.destination),
+    files.map(source => source.slice(5).replaceAll('/', '\\').toLowerCase()));
+  const variants = ['Red/Cloud.dll', 'Blue/CLOUD.dll', 'Blue/Cloud/lib/fast.dll', 'Red/Cloud/lib/slow.dll'];
+  assert.deepEqual(await chooseBlue(variants), variants.slice(1, 3));
+});
+
+test('tool dependencies and excluded folders never become game DLLs', () => {
+  const skipped = [];
+  const files = ['Render.dll', 'Tools/Pack.exe', 'Tools/support.dll', 'Tools/lib/extra.dll',
+    'backup/old.dll', 'dropzone/asset.dll', 'fomod/setup.dll', 'DLC/other.dll', 'archives_win32/lib.dll'];
+  assert.deepEqual([...plan(files, skipped).keys()], ['render.dll']);
+  assert.deepEqual(skipped, files.slice(1));
+  assert.throws(() => plan(['../render.dll']), /Invalid archive path/);
+  assert.throws(() => plan(['Lib.dll', 'LIB.DLL']), /Duplicate archive path/);
+});
+
 test('unsupported archives give specific guidance and unsafe names fail closed', () => {
   for (const [file, pattern] of [['slot.sav', /back up/], ['utility.exe', /program/], ['tool.ct', /Cheat Engine/],
     ['inner.7z', /nested/], ['cover.jpg', /documentation/], ['music.fsb', /sound\/fmod/]]) {
@@ -54,12 +85,16 @@ test('Vortex prompts once per archive, retries conflicts, respects cancellation 
   t.mock.method(Module, '_load', function (name, ...args) {
     return name === 'vortex-api' ? mock : load.call(this, name, ...args);
   });
-  let run;
+  let run, supports;
   const api = {};
   require(path.join(base, 'index.js')).default({
     api, registerGame() {}, registerAction() {}, registerAttributeExtractor() {}, registerReducer() {},
-    registerTest() {}, registerInstaller: (_, priority, supports, install) => run = install, once() {},
+    registerTest() {}, registerInstaller(_, priority, check, install) { supports = check; run = install; }, once() {},
   });
+  const libraries = ['Pack/Library.dll', 'Pack/renderer.conf'];
+  assert.equal((await supports(libraries, 'justcause2')).supported, true);
+  assert.equal((await supports([...libraries, 'Pack/FOMOD/ModuleConfig.xml'], 'justcause2')).supported, false);
+  assert.deepEqual((await run(libraries)).instructions.map(i => i.destination), ['library.dll', 'renderer.conf']);
   const files = ['Shared/base.asi', 'Red/dropzone/paint.dds', 'Blue/dropzone/paint.dds', 'Red/red.ini',
     'Day/sky.dds', 'Night/sky.dds', 'Optional/Extra/menu.blz', 'Optional/Audio/sound/fmod/test.fsb',
     'Red/extras/unique.bin'];

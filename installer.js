@@ -16,7 +16,22 @@ function partsOf(source) {
   return parts;
 }
 
-function target(parts, plugins) {
+function packageLayout(files) {
+  const tools = new Set();
+  const plugins = new Set();
+  const folders = new Set();
+  for (const source of files) {
+    const name = source.replaceAll('/', '\\').toLowerCase();
+    if (/\.(exe|msi)$/.test(name)) tools.add(path.dirname(name));
+    if (/\.(asi|dll)$/.test(name)) {
+      plugins.add(name.slice(0, -4));
+      folders.add(path.dirname(name));
+    }
+  }
+  return { tools, plugins, folders };
+}
+
+function target(parts, { tools, plugins, folders }) {
   const lower = parts.map(p => p.toLowerCase());
   const file = lower.pop();
   const ext = path.extname(file).slice(1);
@@ -39,22 +54,27 @@ function target(parts, plugins) {
   }
   if (lower.includes('dlc') || lower.includes('archives_win32')) return;
   if (ext === 'fsb' && lower.includes('fmod')) return path.join('sound', 'fmod', file);
-  const sibling = name => plugins.has([...lower, name + '.asi'].join('\\'));
+  const native = ext === 'asi' || ext === 'dll';
+  const config = ['cfg', 'conf', 'toml'].includes(ext);
+  const directory = lower.join('\\') || '.';
+  const root = lower.findLastIndex(p => p === 'scripts' || p === 'plugins');
+  const inDropzone = lower.includes('dropzone');
+  // A tool's dependencies belong with the executable, never beside the game.
+  if ((ext === 'dll' || config) && (tools.has(directory) ||
+    lower.some((_, i) => tools.has(lower.slice(0, i + 1).join('\\'))))) return;
+  if (!inDropzone && (native || config || ['csv', 'json', 'dat', 'txt', 'ini'].includes(ext))) {
+    const owner = lower.findIndex((_, i) => plugins.has(lower.slice(0, i + 1).join('\\')));
+    if (owner >= 0) return path.join(...lower.slice(root >= 0 && root < owner ? root : owner), file);
+  }
   const folder = lower.at(-1);
-  if (folder === 'panaumaptools' && !lower.includes('dropzone') && ['settlements.csv', 'license.txt', 'notice.txt'].includes(file))
+  // Legacy data-only downloads have no plugin or FOMOD to identify the destination.
+  if (folder === 'panaumaptools' && !inDropzone && ['settlements.csv', 'license.txt', 'notice.txt'].includes(file))
     return path.join('PanauMapTools', file);
-  if (folder && !lower.includes('dropzone') && ['csv', 'json', 'dat', 'txt'].includes(ext) &&
-      plugins.has([...lower.slice(0, -1), folder + '.asi'].join('\\'))) {
-    const root = lower.slice(0, -1).findLast(p => ['scripts', 'plugins'].includes(p));
-    return path.join(root || '', folder, file);
-  }
-  if (loose.has(ext) || (ext === 'sst' && lower.includes('dropzone'))) return path.join('dropzone', file);
-  if (lower.includes('dropzone')) return;
-  if (ext === 'asi' || ext === 'ini' || file === 'jc2shadowshaders.dat' || (ext === 'dat' && sibling(path.parse(file).name)) ||
-    (ext === 'dll' && /^(jc2.+|dinput8|dxgi|d3d10|winmm|version|dsound|xinput1_3|xinput9_1_0)\.dll$/.test(file))) {
-    const root = lower.findLast(p => ['scripts', 'plugins'].includes(p));
-    return root ? path.join(root, file) : file;
-  }
+  if (loose.has(ext) || (ext === 'sst' && inDropzone)) return path.join('dropzone', file);
+  if (inDropzone) return;
+  const paired = ['dat', 'json'].includes(ext) && plugins.has(path.join(directory, path.parse(file).name));
+  if (native || ext === 'ini' || paired || (config && folders.has(directory)) || file === 'jc2shadowshaders.dat')
+    return root >= 0 ? path.join(...lower.slice(root), file) : file;
 }
 
 class UnsupportedArchive extends Error {}
@@ -74,14 +94,14 @@ function guidance(files) {
 
 function plan(files, skipped = []) {
   const groups = new Map();
-  const plugins = new Set(files.filter(f => /\.asi$/i.test(f)).map(f => f.replaceAll('/', '\\').toLowerCase()));
+  const layout = packageLayout(files);
   const seen = new Set();
   for (const source of files) {
     if (/[\\/]$/.test(source)) {
       partsOf(source.slice(0, -1));
       continue;
     }
-    const destination = target(partsOf(source), plugins);
+    const destination = target(partsOf(source), layout);
     if (!destination) {
       if (/\.(sav|ct|zip|rar|7z|exe|msi|bat|cmd|ps1|py|sh|jar|vbs|scr|reg|lnk|dll|fsb)$/i.test(source)) skipped.push(source);
       continue;
@@ -114,8 +134,8 @@ function components(groups) {
       const dirs = source.split(/[\\/]/).slice(0, -1);
       const root = dirs.findIndex(p => /^(dropzone|assetcomposition|jc2assetcomposition|archives_win32|scripts|plugins|sound|fmod)$/i.test(p) ||
         (destination.startsWith('dropzone\\') && /^(textures|models|meshes|gui|effects|assets)$/i.test(p)));
-      const sidecar = dirs.length && destination.toLowerCase().startsWith(dirs.at(-1).toLowerCase() + '\\');
-      const depth = root >= 0 ? root : dirs.length - (sidecar ? 1 : 0);
+      const preserved = source.replaceAll('/', '\\').toLowerCase().endsWith('\\' + destination.toLowerCase());
+      const depth = root >= 0 ? root : dirs.length - (preserved ? destination.split('\\').length - 1 : 0);
       entries.push({ source, destination, dirs, depth });
     }
   }

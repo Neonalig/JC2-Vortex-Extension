@@ -2,6 +2,6 @@
   "name": "Just Cause 2",
   "gameId": 294,
   "author": "Neonalig",
-  "version": "1.1.58",
+  "version": "1.1.59",
   "description": "Steam and GOG support for Just Cause 2, with mod deployment, ASI setup, conflict checks and per-profile mod settings."
 }
