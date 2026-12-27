@@ -1,6 +1,6 @@
 # Just Cause 2 Support for Vortex
 
-Steam and GOG Complete Edition. Preview for Vortex 2.12.
+Supports Steam and GOG Complete Edition in Vortex 2.12.
 
 Vortex checks Steam libraries, GOG installations and Windows registry entries. The original DVD uses Steam. Select the desired copy manually if both editions are installed. GOG detection uses the public install manifest. Gameplay testing and native plugin compatibility on GOG remain unverified.
 
@@ -14,7 +14,7 @@ Vortex checks Steam libraries, GOG installations and Windows registry entries. T
 ## Setup
 
 - Fix downloads Win32 Ultimate ASI Loader 9.7.4 from GitHub through Vortex. The extension checks the ZIP and DLL hashes before enabling the mod. Existing dinput8.dll files block the shortcut. Check other loaders manually before adding a second one.
-- Find Framework opens Nexus Mods when deployed manifests need Asset Composition. Install the framework and dependent mods together, then deploy. It requires a Win32 ASI loader supporting InitializeASI and the x86 Visual C++ runtime. The framework supplies compose.enabled.
+- Find Framework opens Nexus Mods when deployed manifests need [Asset Composition](https://github.com/Neonalig/JC2-Asset-Composition). Install the framework and dependent mods together, then deploy. It requires a Win32 ASI loader supporting InitializeASI and the x86 Visual C++ runtime. The framework supplies compose.enabled.
 - Generate Patch creates a User-Generated mod that enables 4 GB addressing on 64-bit Windows. It changes the Win32 large-address flag and recalculates the full PE checksum. This invalidates any Windows signature. Check Setup shows the build and logs its SHA-256.
 - Purge Mods removes deployed files and restores the original executable from JustCause2.exe.vortex_backup. Deploy Mods reapplies enabled mods. After a Steam update, remove the old patch mod and generate a new one. Keep the generated patch local. It contains your copy of JustCause2.exe.
 - Restore Original is only for legacy manual patches. It requires a matching JustCause2.exe.jc2-original or JustCause2.exe.Backup that reproduces the current executable exactly.
@@ -55,7 +55,7 @@ Install mod ZIPs on Mods. Use Vortex conflict rules or individual file overrides
 - The framework handles Controls, keymaps and supported frontend textures at launch. Loose frontend.blz and keymap_keyboard.bin files take priority. Asset Composition validates manifests. Check AssetComposition.log for rejected manifests and edits. Generated files stay outside Vortex management.
 - Only install trusted plugins. ASI and DLL files run inside the game.
 
-## Preview checks
+## Setup checks
 
 1. Check the Steam portrait in Games and the scorpion icon in the sidebar. Run Check Setup before deploying. Confirm the patch, loader and framework status.
 2. Install two mods replacing the same texture from different folders. Choose a winner, deploy and check the texture in JC2.
@@ -109,17 +109,17 @@ Each project's `fomod.json` holds its installer metadata, build and cover settin
 
 The version comes from the CMake project version.
 
-Diagnostic Logging starts disabled in release installers. Create an empty `JC2-Diagnostics-On.txt` beside `JustCause2.exe` to preselect Enabled. Preview and Debug installers show Enabled as the required choice.
+Change diagnostic logging in the in-game Mods menu.
 
-Supply `-GamePath` with the Steam game directory to include projects that need the game, such as Panau Map Tools and Black Market Improvements. Without it they are skipped with a warning. `build-pda-fomods.ps1` builds every `pda` project. PDA builders use Python 3.10+ and ship separate manifests. Use `-Configuration Release -Preview` for optimized previews with logging enabled. The map installer offers a frame rate fix, cursor zoom, wheel inversion, edge panning and Fog of War. Disable Fog of War to choose the zoom limit. Each PDA mod reads its root INI at startup. Select either with `-Project`. Remove old loose PDA bundles before testing.
+Supply `-GamePath` with the Steam game directory for projects that need the retail archives. Use `-Project` to build one mod. PDA builders use Python 3.10 or later. Remove old loose PDA bundles before testing.
 
 Set `VCPKG_ROOT` for projects that need vcpkg. Deploy Asset Composition 0.7.15 or later before installing dependent mods. Enable Startup Toasts for successful gameplay installer timings. Failures and timeouts appear automatically.
 
-Recommended choices match the standalone settings. Vanilla marks the original game behaviour for that option. Parachute Improvements defaults to Glide Carry, Stock Pull and native Reel In. Wingsuit defaults to standard flight with the booster off.
+Recommended choices match the standalone settings. Vanilla marks the original game behaviour for that option. [Parachute Improvements](https://github.com/Neonalig/JC2-Parachute-Improvements) defaults to Glide Carry, Stock Pull and native Reel In. [Wingsuit](https://github.com/Neonalig/JC2-Wingsuit) defaults to standard flight with the booster off.
 
 Local ZIPs supply their name, version, author, description and category through `fomod/info.xml`. Use `Groups/element` for the category name. A local PNG, JPEG or WebP in `ModuleConfig.xml` under `moduleImage` supplies the fallback cover. Nexus downloads retain listing metadata. Renaming a ZIP is safe. Reinstall previously added archives to refresh their metadata.
 
-Wingsuit, Independent Tether and Panau Radio always install their controls manifests and declare Asset Composition as a Vortex dependency. Deploy Asset Composition before opening the installer to make Impact Voice and Radar Dots available.
+Wingsuit, [Independent Tether](https://github.com/Neonalig/JC2-Independent-Tether) and [Panau Radio](https://github.com/Neonalig/JC2-Panau-Radio) always install their controls manifests and declare Asset Composition as a Vortex dependency. Deploy Asset Composition before opening the installer to make Impact Voice and Radar Dots available.
 
 ### Cross-mod dependencies
 
@@ -160,8 +160,8 @@ The extension adds local JC2 categories on activation and after Nexus category r
 
 | New install | Category |
 | --- | --- |
-| Bug Fixes | Bug Fixes |
-| Parachute Improvements, Wingsuit and Falling Control | Movement |
+| [Bug Fixes](https://github.com/Neonalig/JC2-Bug-Fixes) | Bug Fixes |
+| Parachute Improvements, Wingsuit and [Falling Control](https://github.com/Neonalig/JC2-Falling-Control) | Movement |
 | Independent Tether | Grappling Hook |
 | Asset Composition | Frameworks |
 | 4 GB Patch, DXVK | Performance |
