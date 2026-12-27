@@ -14,7 +14,7 @@ Vortex checks Steam libraries, GOG installations and Windows registry entries. T
 ## Setup
 
 - Fix downloads Win32 Ultimate ASI Loader 9.7.4 from GitHub through Vortex. The extension checks the ZIP and DLL hashes before enabling the mod. Existing dinput8.dll files block the shortcut. Check other loaders manually before adding a second one.
-- Find Framework opens Nexus Mods when deployed manifests need [Asset Composition](https://github.com/Neonalig/JC2-Asset-Composition). Install the framework and dependent mods together, then deploy. It requires a Win32 ASI loader supporting InitializeASI and the x86 Visual C++ runtime. The framework supplies compose.enabled.
+- Find Framework opens Nexus Mods when deployed manifests or mod settings need [Asset Composition](https://github.com/Neonalig/JC2-Asset-Composition). Install the framework and dependent mods together, then deploy. It requires a Win32 ASI loader supporting InitializeASI and the x86 Visual C++ runtime. The framework supplies compose.enabled.
 - Generate Patch creates a User-Generated mod that enables 4 GB addressing on 64-bit Windows. It changes the Win32 large-address flag and recalculates the full PE checksum. This invalidates any Windows signature. Check Setup shows the build and logs its SHA-256.
 - Purge Mods removes deployed files and restores the original executable from JustCause2.exe.vortex_backup. Deploy Mods reapplies enabled mods. After a Steam update, remove the old patch mod and generate a new one. Keep the generated patch local. It contains your copy of JustCause2.exe.
 - Restore Original is only for legacy manual patches. It requires a matching JustCause2.exe.jc2-original or JustCause2.exe.Backup that reproduces the current executable exactly.
@@ -49,11 +49,13 @@ Any structurally valid x86 PE32 application can be patched. Already enabled exec
 Install mod ZIPs on Mods. Use Vortex conflict rules or individual file overrides to pick winners. Deploy after changing rules. JC2 resolves loose files by case-insensitive basename. A nested Dropzone/Textures/Sky.dds and a loose sky.dds both deploy to dropzone/sky.dds.
 
 - Common loose assets, ASI plugins, INIs, known loader DLLs, JC2 DLLs, sound/fmod banks and matching x_ ARC/TAB pairs are supported. Stock archive replacements are blocked. Unsupported files are skipped. Check unusual packages before deploying.
-- Choose Variant selects a source for duplicate destinations. The same folder wins for matching option sets. Unique files from all folders still install. Repackage complex optional components separately.
+- **Choose Components** installs whole folders. Check the selected folders before installing. Overlapping files require a single winner. For complex dependencies, use a FOMOD.
 - Keep each x_ pair together. Check Setup reports shared archive entries. Disable one conflicting pair or use a compatibility patch. Vortex cannot merge packed entries.
 - Move duplicate manual assets outside dropzone with JC2 closed. Reinstall the originals through Vortex for profile support. Purge Mods only removes managed files.
 - The framework handles Controls, keymaps and supported frontend textures at launch. Loose frontend.blz and keymap_keyboard.bin files take priority. Asset Composition validates manifests. Check AssetComposition.log for rejected manifests and edits. Generated files stay outside Vortex management.
 - Only install trusted plugins. ASI and DLL files run inside the game.
+
+Check Setup reports duplicate settings IDs and missing plugins declared by settings files. On deployment, the extension reads `legacy` and `legacyOption` from version 1 settings files to import old INIs. Existing profile files take precedence.
 
 ## Setup checks
 
@@ -71,7 +73,7 @@ Asset Composition 0.7.1 records confirmed Exit to Windows requests in `AssetComp
 
 Asset Composition 0.7.5 adds loaded ASI plugins and tracked callbacks to **View Diagnostics**. The event thread raised the exception or requested shutdown. Other threads can be busy with unrelated work. The full log and dump include recent callbacks.
 
-When Steam is closed, Vortex requests a Steam launch and warns if startup takes over 60 seconds. A quick close can also be a normal exit. The diagnostic dialog distinguishes first-chance exceptions, exit codes and saved dumps. Vortex reads local reports without sending them.
+Vortex launches Steam copies through Steam when the client is closed or all three DXVK DLLs are deployed. This lets the Steam overlay load before Vulkan starts. Vortex passes your game arguments to Steam and warns if startup takes over 60 seconds. A quick close can also be a normal exit. The diagnostic dialog distinguishes first-chance exceptions, exit codes and saved dumps. Vortex reads local reports without sending them.
 
 ## FOMOD
 
@@ -152,7 +154,7 @@ Vortex's deployment manifest supplies the file paths for managed mods. The exten
 
 The builder uses each mod's artwork/cover.png as the installer image and on every option. The editable PSD stays in the source repo.
 
-The builder also fills the Mods menu detail panel (Asset Composition 0.27.0). It writes `brief` from `description`, `author` from the extension's `info.json` and `cover` into the installed `.jc2settings.json`, and installs a 640 x 360 copy of the cover as `AssetComposition/mods/<id>/cover.png`. Leave these fields out of the source descriptor.
+The builder fills the Mods menu detail panel (Asset Composition 0.27.0). Set `description` and optionally `author` in `fomod.json`. The author defaults to the extension author. The builder writes `brief`, `author` and `cover` into the installed `.jc2settings.json` and installs a 640 x 360 cover as `AssetComposition/mods/<id>/cover.png`. Leave these fields out of the source descriptor.
 
 ## Categories
 
@@ -172,7 +174,7 @@ The extension adds local JC2 categories on activation and after Nexus category r
 
 Run `npm ci --ignore-scripts` once, then `build.ps1` with PowerShell 7. The offline build writes the support ZIP to releases/. The stylesheet targets the JC2 Nexus tile and thumbnail in Vortex 2.11 using the [Steam library capsule and app icon](https://steamdb.info/app/8190/info/). The game logo remains available as a fallback.
 
-Run node --test test.js with Node 22. Set JC2_STOCK to a clean supported executable, JC2_PACKAGE to an extracted extension directory, JC2_LOADER to the official 9.7.4 Win32 ZIP and JC2_DLL to its extracted dinput8.dll for the simulated deployment tests.
+Run `node --test test.js "*.test.js"` with Node 22. Set JC2_STOCK to a clean supported executable, JC2_PACKAGE to an extracted extension directory, JC2_LOADER to the official 9.7.4 Win32 ZIP and JC2_DLL to its extracted dinput8.dll for the simulated deployment tests.
 Set JC2_DXVK to the official dxvk-3.2.1.tar.gz to test Vulkan packaging, staging and deployment guards. Set JC2_7Z to Vortex's bundled 7z.exe to test with the same ZIP tool.
 
 [Extension guide](https://github.com/Nexus-Mods/Vortex/wiki/MODDINGWIKI-Developers-General-Creating-a-game-extension) | [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v9.7.4) | [Loader license](vendor/LICENSE.txt) | [NTCore 4GB Patch](https://ntcore.com/4gb-patch/)

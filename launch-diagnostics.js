@@ -1,5 +1,6 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { dxvk } = require('./packages.json');
 
 const exe = 'JustCause2.exe';
 const shortLaunch = 10_000;
@@ -234,11 +235,14 @@ function watchLaunches(api, getRoot, getUserData, open, log, actions, processFor
     }
   }
 
-  async function prepareLaunch(root, store) {
+  async function prepareLaunch(root, store, parameters = []) {
     if (store && store !== 'steam') return;
-    if (!store && !(await entries(root)).some(e => e.name.toLowerCase() === 'steam_api.dll')) return;
+    const files = new Set((await entries(root)).filter(e => !e.isDirectory()).map(e => e.name.toLowerCase()));
+    if (!store && !files.has('steam_api.dll')) return;
+    // Steam must attach its overlay before DXVK creates the Vulkan instance.
+    const useDXVK = Object.keys(dxvk.files).every(name => files.has(name));
     try {
-      if (processFor('steam.exe')) return;
+      if (!useDXVK && processFor('steam.exe')) return;
     } catch (error) {
       log('warn', 'Could not check whether Steam is running', { error: error.message });
       return;
@@ -272,7 +276,7 @@ function watchLaunches(api, getRoot, getUserData, open, log, actions, processFor
       }
     }
     timer = setTimeout(check, 2000);
-    return { launcher: 'steam', addInfo: { appId: '8190', parameters: [], launchType: 'gamestore' } };
+    return { launcher: 'steam', addInfo: { appId: '8190', parameters, launchType: 'gamestore' } };
   }
   return { prepareLaunch, showLast };
 }

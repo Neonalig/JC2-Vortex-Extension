@@ -2,6 +2,7 @@ const fs = require('fs').promises;
 const path = require('path');
 const { framework } = require('./installer');
 const { inspect, hash } = require('./patch');
+const { settingsDescriptors } = require('./mod-settings');
 
 async function entries(dir) {
   try {
@@ -203,12 +204,24 @@ async function scan(root) {
   const ids = new Map();
   const targets = new Map();
   const folder = path.join(ac, 'mods');
+  const descriptors = await settingsDescriptors(folder);
+  const settings = new Map();
   let capabilities;
-  try {
-    const descriptor = JSON.parse(await fs.readFile(path.join(folder, 'jc2.asset-composition.jc2settings.json'), 'utf8'));
-    capabilities = descriptor.assetComposition;
-  } catch {}
-  const manifests = (await entries(folder)).filter(e => e.isFile() && e.name.endsWith('.jc2mod.json'));
+  for (const [file, descriptor] of descriptors) {
+    if (file.toLowerCase() === 'jc2.asset-composition.jc2settings.json' || descriptor?.id === 'jc2.asset-composition') {
+      capabilities = descriptor?.assetComposition;
+      continue;
+    }
+    if (descriptor?.version !== 1 || typeof descriptor.id !== 'string' || !Array.isArray(descriptor.settings)) continue;
+    const id = descriptor.id.toLowerCase();
+    if (settings.has(id)) issues.push('Duplicate settings ID ' + id + ': ' + settings.get(id) + ', ' + file);
+    settings.set(id, file);
+    if (typeof descriptor.asi === 'string' && /^[\w.-]+\.asi$/i.test(descriptor.asi) &&
+        !plugins.includes(descriptor.asi.toLowerCase()))
+      issues.push('Missing plugin for ' + file + ': ' + descriptor.asi);
+  }
+  const manifests = (await entries(folder)).filter(e => e.isFile() && /\.jc2mod\.json$/i.test(e.name));
+  const needsFramework = manifests.length > 0 || settings.size > 0;
   for (const entry of manifests) {
     let mod;
     try {
@@ -236,10 +249,10 @@ async function scan(root) {
   } else if (files.some(n => /^(version|dsound|winmm|xinput1_3|xinput9_1_0)\.dll$/.test(n))) {
     loader = 'Possible alternate loader';
   }
-  if ((count || manifests.length) && loader !== 'Missing' && !loader.startsWith('Ultimate')) {
+  if ((count || needsFramework) && loader !== 'Missing' && !loader.startsWith('Ultimate')) {
     issues.push('Verify the existing loader supports Win32 InitializeASI.');
   }
-  if (manifests.length && !composer) issues.push('Install Asset Composition for the deployed manifests.');
+  if (needsFramework && !composer) issues.push('Install Asset Composition for the deployed mods.');
   if (manifests.length && composer && !enabled) issues.push('Composition disabled. Check AssetComposition/compose.enabled.');
   for (const [name, recipes] of targets) {
     const loose = assets.get(name);
@@ -261,11 +274,11 @@ async function scan(root) {
     'Executable: ' + (build || 'Unrecognized build'),
     '4 GB patch: ' + patch,
     'ASI loader: ' + loader,
-    'Asset Composition: ' + (composer ? (enabled ? 'Enabled' : 'Disabled') : (manifests.length ? 'Missing' : 'Optional')),
+    'Asset Composition: ' + (composer ? (enabled ? 'Enabled' : 'Disabled') : (needsFramework ? 'Missing' : 'Optional')),
     assets.size + ' loose assets, ' + count + ' ASI plugins, ' + manifests.length + ' manifests',
     '', ...(issues.length ? issues : ['No issues detected.']),
   ].join('\n');
-  return { report, issues, diagnostics, loader, composer, needsFramework: manifests.length > 0, patch, build, digest };
+  return { report, issues, diagnostics, loader, composer, needsFramework, patch, build, digest };
 }
 
 module.exports = { scan };

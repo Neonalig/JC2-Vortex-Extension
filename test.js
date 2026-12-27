@@ -10,6 +10,19 @@ const { headers, enable } = require('./pe');
 const { inspectLaunch, watchLaunches } = require('./launch-diagnostics');
 const { preserveLegacySettings } = require('./mod-settings');
 
+test('Nexus catalogue metadata and landscape artwork', async () => {
+  const root = path.resolve(process.env.JC2_PACKAGE || '.');
+  const info = JSON.parse(await fs.readFile(path.join(root, 'info.json'), 'utf8'));
+  assert.equal(info.name, 'Just Cause 2');
+  assert.equal(info.gameId, 294);
+  assert.match(info.version, /^\d+\.\d+\.\d+$/);
+  const art = await fs.readFile(path.join(root, 'gameart.png'));
+  assert.equal(art.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  assert.equal(art.readUInt32BE(16), 640);
+  assert.equal(art.readUInt32BE(20), 360);
+  assert.ok(art.length <= 1000000);
+});
+
 async function fixture(t) {
   await fs.mkdir('build', { recursive: true });
   const dir = await fs.mkdtemp(path.resolve('build', 'test-'));
@@ -108,6 +121,25 @@ test('launch diagnostics report a delayed failure and all four plugin logs', asy
   assert.equal(crash.code, '8000dead');
   assert.match(crash.exception, /C0000005/);
   assert.deepEqual(crash.dumps, [dump]);
+});
+
+test('Steam starts before DXVK with the client open and keeps game arguments', async t => {
+  const root = await fixture(t);
+  const api = { events: { on() {} }, onStateChange() {}, dismissNotification() {} };
+  t.mock.method(global, 'setTimeout', () => undefined);
+  const { prepareLaunch } = watchLaunches(api, () => root, () => root, null,
+    (_, message) => assert.fail(message), null, name => name === 'steam.exe' ? { processID: 123 } : undefined);
+  const args = ['/dxadapter=0', '/windowed'];
+  const expected = { launcher: 'steam', addInfo: { appId: '8190', launchType: 'gamestore', parameters: args } };
+  await fs.writeFile(path.join(root, 'DXGI.DLL'), '');
+  await fs.writeFile(path.join(root, 'd3d11.dll'), '');
+  assert.equal(await prepareLaunch(root, 'steam', args), undefined);
+  await fs.writeFile(path.join(root, 'd3d10core.dll'), '');
+  assert.deepEqual(await prepareLaunch(root, 'steam', args), expected);
+  assert.equal(await prepareLaunch(root, 'gog', args), undefined);
+  assert.equal(await prepareLaunch(root, undefined, args), undefined);
+  await fs.writeFile(path.join(root, 'steam_api.dll'), '');
+  assert.deepEqual(await prepareLaunch(root, undefined, args), expected);
 });
 
 test('cold Steam handoff waits for the game, reports a timeout and hands tracking back to Vortex', async t => {
@@ -520,9 +552,9 @@ test('unsafe paths and stock archive overwrites stop installation', () => {
 test('variant choice applies to the entire matching pair', async () => {
   const files = ['A/x_test.arc', 'B/x_test.arc', 'B/x_test.tab', 'A/x_test.tab'];
   let calls = 0;
-  const { instructions } = await install(plan(files), (_, options) => { calls++; return options[1]; });
+  const { instructions } = await install(plan(files), units => { calls++; return [units[1]]; });
   assert.equal(calls, 1);
-  assert.deepEqual(instructions.map(i => i.source), files.slice(1, 3));
+  assert.deepEqual(instructions.filter(i => i.type === 'copy').map(i => i.source), files.slice(1, 3));
   assert.equal(instructions[0].destination, 'archives_win32\\x_test.arc');
 });
 
@@ -1140,7 +1172,18 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   await events['gamemode-activated']('justcause2');
   await hooks['did-deploy']('other');
   assert.equal(triggered, 9);
+  const frameworkPlugin = path.join(dir, 'AssetComposition.asi');
+  const settings = path.join(dir, 'AssetComposition', 'mods', 'custom.jc2settings.json');
+  await fs.mkdir(path.dirname(settings), { recursive: true });
+  await fs.writeFile(frameworkPlugin, '');
+  await fs.writeFile(path.join(dir, 'Survey.ini'), '[Survey]\nEnabled=1');
+  await fs.writeFile(settings, JSON.stringify({ version: 1, id: 'custom.survey', section: 'Survey',
+    legacy: 'Survey.ini', settings: [{ key: 'Enabled' }] }));
   await hooks['did-deploy'](profile.id);
+  const imported = path.join(dir, 'AssetComposition', 'config', profile.id, 'custom.survey.ini');
+  assert.equal(await fs.readFile(imported, 'utf8'), '[Survey]\nEnabled=1');
+  await fs.unlink(settings);
+  await fs.unlink(frameworkPlugin);
   assert.equal(triggered, 10);
   const large = { ...download, state: 'finished', localPath: 'Large installer.zip' };
   await fs.writeFile(path.join(folder, 'ModuleConfig.xml'),
@@ -1337,7 +1380,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     const styles = await fs.readFile(sheet, 'ascii');
     const rules = styles.split('}');
     for (const [selector, image] of [
-      ['/294/tile.jpg', 'gameart.png'],
+      ['/294/tile.jpg', 'artwork/portrait.png'],
       ['/294/thumbnail.jpg', 'icon.png'],
       ['img[src$="/icon_cache/justcause2.jpg"]', 'icon.png'],
       ['button[aria-label="Just Cause 2"] > img.object-cover', 'icon.png'],

@@ -11,7 +11,7 @@ try {
         $targetDir = New-Item -ItemType Directory -Force "$stage/node_modules/$module"
         Get-ChildItem "node_modules/$module" -Exclude README.md,test.js | Copy-Item -Destination $targetDir -Recurse
     }
-    $cover = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PSScriptRoot/gameart.png"))
+    $cover = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PSScriptRoot/artwork/portrait.png"))
     $icon = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PSScriptRoot/icon.png"))
     # The sidebar switches between the local logo, the CDN and a cached file URL.
     $styles = @"

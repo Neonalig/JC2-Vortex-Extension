@@ -31,7 +31,8 @@ $version = if ($config.PSObject.Properties['versionFile']) {
 }
 if ($version -cnotmatch '^\d+\.\d+\.\d+$') { throw "Could not read the $Project version." }
 $manifest = Get-Content -LiteralPath (Join-Path $repo 'fomod.json') -Raw | ConvertFrom-Json
-$author = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../info.json') -Raw | ConvertFrom-Json).author
+$author = $manifest.author ?? (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../info.json') -Raw | ConvertFrom-Json).author
+if ($author -isnot [string] -or !$author.Trim()) { throw 'Expected a mod author' }
 $name = $manifest.PSObject.Properties['name'] ? $manifest.name : $Project
 $package = $manifest.PSObject.Properties['package'] ? $manifest.package : ($name -replace ' ', '-')
 $archive = "$package-$($config.title -replace ' ', '-')"

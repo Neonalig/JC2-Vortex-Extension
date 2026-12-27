@@ -68,8 +68,9 @@ function buildAssets(project, stage, output, version) {
   assert(!/Requires (?:a Win32 ASI loader|Asset Composition)|Configure options in the in-game Mods menu/
     .test(manifest.description), 'The builder writes the loader, framework and Mods menu sentences');
   const info = { name: manifest.name ?? path.basename(path.resolve(project)), version,
-    author: require('../info.json').author, category: manifest.category, description: manifest.description,
+    author: manifest.author ?? require('../info.json').author, category: manifest.category, description: manifest.description,
     requires: manifest.requires };
+  assert(typeof info.author === 'string' && info.author.trim(), 'Expected a mod author');
   const files = fs.readdirSync(stage, { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile())
     .map(entry => path.relative(stage, path.join(entry.parentPath, entry.name)).replaceAll(path.sep, '\\'));

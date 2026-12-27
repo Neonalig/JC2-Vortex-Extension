@@ -1,7 +1,7 @@
 const { fs, selectors, util, log, actions } = require('vortex-api');
 const path = require('path');
 const files = require('fs').promises;
-const { plan, install } = require('./installer');
+const { plan, install, conflict, guidance, UnsupportedArchive } = require('./installer');
 const { scan } = require('./scan');
 const { restoreLegacy } = require('./patch');
 const { setupMods, descriptions } = require('./setup');
@@ -22,20 +22,29 @@ const createDXVK = 'Create DXVK Mod';
 const packageDXVK = 'Package DXVK Mod';
 
 async function installMod(api, files) {
-  let groups;
-  try {
-    groups = plan(files);
-  } catch (err) {
-    throw new util.DataInvalid(err.message);
-  }
-  async function choose(destination, sources) {
-    const result = await api.showDialog('question', 'Choose Variant', {
-      text: 'Select a source for ' + destination + '. The same folder wins for matching sets of options.',
-      choices: sources.map((text, i) => ({ id: String(i), text, value: i === 0 })),
-    }, [{ label: 'Cancel' }, { label: 'Install' }]);
-    const index = sources.findIndex((_, i) => result.input?.[i]);
-    if (result.action !== 'Install' || index < 0) throw new util.UserCanceled();
-    return sources[index];
+  async function select(units) {
+    const required = units.filter(unit => unit.required);
+    const options = units.filter(unit => !unit.required);
+    if (!options.length) return required;
+    const selected = new Set(required.flatMap(unit => [...unit.files.keys()]));
+    let checkboxes = options.map((unit, i) => {
+      const destinations = [...unit.files.keys()];
+      const value = !unit.optional && !destinations.some(dest => selected.has(dest));
+      if (value) destinations.forEach(dest => selected.add(dest));
+      return { id: String(i), text: unit.label + ' (' + unit.files.size + ')', value };
+    });
+    const shared = required.length ? 'Included: ' + required.map(unit => unit.label).join(', ') + '.\n' : '';
+    let text = shared + 'Select folders to install. Each folder includes all its files.';
+    for (;;) {
+      const result = await api.showDialog('question', 'Choose Components', { text, checkboxes },
+        [{ label: 'Cancel' }, { label: 'Install' }]);
+      if (result.action !== 'Install') throw new util.UserCanceled();
+      checkboxes = checkboxes.map(box => ({ ...box, value: result.input?.[box.id] === true }));
+      const chosen = [...required, ...options.filter((_, i) => checkboxes[i].value)];
+      const duplicate = conflict(chosen);
+      if (chosen.length && !duplicate) return chosen;
+      text = shared + (duplicate ? 'Choose only one folder containing ' + duplicate + '.' : 'Select at least one folder.');
+    }
   }
   async function activate(file) {
     const result = await api.showDialog('question', 'Enable Manifest', {
@@ -43,9 +52,27 @@ async function installMod(api, files) {
     }, [{ label: 'Keep Disabled' }, { label: 'Enable' }]);
     return result.action === 'Enable';
   }
-  const result = await install(groups, choose, activate);
-  log('info', 'JC2 prepared mod files', { count: result.instructions.length });
-  return result;
+  try {
+    const skipped = [];
+    const groups = plan(files, skipped);
+    if (skipped.length) {
+      const { action } = await api.showDialog('question', 'Skip Unsupported Files', {
+        text: guidance(skipped) + '\n\nExcluded from installation:\n' + skipped.slice(0, 10).join('\n') +
+          (skipped.length > 10 ? '\nAnd ' + (skipped.length - 10) + ' more.' : ''),
+      }, [{ label: 'Cancel' }, { label: 'Install Supported Files' }]);
+      if (action !== 'Install Supported Files') throw new util.UserCanceled();
+    }
+    const result = await install(groups, select, activate);
+    log('info', 'JC2 prepared mod files', { count: result.instructions.length });
+    return result;
+  } catch (err) {
+    if (err instanceof UnsupportedArchive) {
+      await api.showDialog('info', 'No Supported Files', { text: err.message }, [{ label: 'Close' }]);
+      throw new util.UserCanceled();
+    }
+    if (err instanceof util.UserCanceled) throw err;
+    throw new util.DataInvalid(err.message);
+  }
 }
 
 function main(context) {
@@ -69,7 +96,8 @@ function main(context) {
       ]),
     },
     executable: () => exe, requiredFiles: [exe, 'archives_win32/pc0.tab'],
-    requiresLauncher: async (root, store) => launches?.prepareLaunch(root, store),
+    requiresLauncher: async (root, store) =>
+      launches?.prepareLaunch(root, store, selectors.discoveryByGame(api.getState(), id)?.parameters),
     queryModPath: () => '.',
     setup: discovery => fs.ensureDirWritableAsync(path.join(discovery.path, 'dropzone'), () => Promise.resolve()),
     environment: { SteamAppId: '8190', GogAppId: '1833855510' },
@@ -206,6 +234,23 @@ function main(context) {
     }
   }
   const inspect = () => check().catch(error);
+  context.registerTest('justcause2-extensions', checkEvent, async () => {
+    if (!active()) return;
+    const known = api.getState().session?.gameMode?.known ?? [];
+    const folders = new Map();
+    for (const game of known) {
+      if (game.id !== id || !game.extensionPath) continue;
+      const folder = path.win32.resolve(game.extensionPath);
+      folders.set(folder.toLowerCase(), path.win32.basename(folder));
+    }
+    if (folders.size < 2) return;
+    return { severity: 'warning', description: {
+      short: 'Multiple Just Cause 2 extensions enabled',
+      long: 'Mod installers may conflict. In Extensions, keep one Just Cause 2 extension enabled and restart Vortex.\n\n' +
+        [...folders.values()].join('\n'),
+      localize: false,
+    } };
+  });
   context.registerTest('justcause2-files', checkEvent, async () => {
     const result = await current();
     if (!result) return;
@@ -329,6 +374,7 @@ function main(context) {
               await files.mkdir(path.dirname(marker), { recursive: true });
               await files.writeFile(marker + '.tmp', profile.id + '\n', 'ascii');
               await files.rename(marker + '.tmp', marker);
+              await preserveLegacySettings(root, profile.id);
             } else if (event === 'did-purge') {
               const previous = await files.readFile(marker, 'utf8').catch(() => '');
               if (previous.trim() === profile.id) await files.unlink(marker).catch(err => {
