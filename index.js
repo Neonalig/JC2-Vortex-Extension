@@ -58,7 +58,7 @@ function main(context) {
     if (!(err instanceof util.UserCanceled)) api.showErrorNotification('JC2 setup failed', err, { allowReport: false });
   };
   context.registerGame({
-    id, name: 'Just Cause 2', mergeMods: true, logo: 'gameart.jpg',
+    id, name: 'Just Cause 2', mergeMods: true, logo: 'gameart.png',
     queryArgs: {
       steam: [{ id: '8190', prefer: 1 }],
       gog: [{ id: '1833855510', prefer: 2 }],

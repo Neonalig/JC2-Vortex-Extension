@@ -680,7 +680,7 @@ test('mip rebuild recipes accept any loose texture when Asset Composition declar
   await fs.writeFile(path.join(root, 'AssetComposition.asi'), '');
   await fs.writeFile(path.join(root, 'AssetComposition', 'compose.enabled'), '');
   const descriptor = path.join(mods, 'jc2.asset-composition.jc2settings.json');
-  const delta = { loose: true, looseRebuild: ['dds-mips'] };
+  const delta = { loose: true, looseOperations: { 'dds-mips': { extensions: ['.dds'], integers: { fade_tiles: [0, 64] } } } };
   await fs.writeFile(descriptor, JSON.stringify({ assetComposition: { 'jc2.asset-delta/1': delta } }));
   await fs.writeFile(path.join(root, 'dropzone', 'base_atlas_dif.dds'), 'any texture');
   const manifest = (id, loose) => fs.writeFile(path.join(mods, id + '.jc2mod.json'), JSON.stringify({
@@ -701,10 +701,61 @@ test('mip rebuild recipes accept any loose texture when Asset Composition declar
   await manifest('test.three', [{ expect_sha256: 'd'.repeat(64), replace: [] }]);
   assert.match((await scan(root)).report, /Overrides composition: dropzone\\base_atlas_dif\.dds/);
   await fs.rm(path.join(mods, 'test.three.jc2mod.json'));
-  delete delta.looseRebuild;
+  delete delta.looseOperations;
   await fs.writeFile(descriptor, JSON.stringify({ assetComposition: { 'jc2.asset-delta/1': delta } }));
   ({ report } = await scan(root));
   assert.match(report, /Overrides composition: dropzone\\base_atlas_dif\.dds/);
+});
+
+test('direct operations follow the installed framework capabilities', async t => {
+  const root = await fixture(t);
+  const ac = path.join(root, 'AssetComposition');
+  const mods = path.join(ac, 'mods');
+  const dropzone = path.join(root, 'dropzone');
+  await fs.mkdir(mods, { recursive: true });
+  await fs.mkdir(dropzone);
+  await fs.writeFile(path.join(root, 'AssetComposition.asi'), '');
+  await fs.writeFile(path.join(ac, 'compose.enabled'), '');
+  const descriptor = (looseOperations, loose = true) =>
+    fs.writeFile(path.join(mods, 'jc2.asset-composition.jc2settings.json'), JSON.stringify({
+      assetComposition: { 'jc2.asset-delta/1': { loose, looseOperations } },
+    }));
+  const texture = 'base_atlas_dif.dds';
+  await fs.writeFile(path.join(dropzone, texture), 'loose texture');
+  const manifest = (id, extra = {}) => fs.writeFile(path.join(mods, id + '.jc2mod.json'), JSON.stringify({
+    id, version: 1, contributions: [{
+      asset: texture, schema: 'jc2.asset-delta/1', operations: [{
+        op: 'dds-mips', sources: [{ hash: 107835501 }], expect_sha256: 'd'.repeat(64), fade_tiles: 4, ...extra,
+      }],
+    }],
+  }));
+  await manifest('test.direct');
+  const rules = { 'dds-mips': { extensions: ['.dds'], integers: { fade_tiles: [0, 64] } } };
+  await descriptor({});
+  assert.match((await scan(root)).report, /Overrides composition/);
+  await descriptor(rules, false);
+  assert.match((await scan(root)).report, /Overrides composition/);
+  await descriptor({ 'test-rebuild': { extensions: ['.bin'] } });
+  await manifest('test.direct', { op: 'test-rebuild', level: 3 });
+  assert.match((await scan(root)).report, /Overrides composition/);
+  await descriptor({ 'test-rebuild': { extensions: ['.dds'], integers: { level: [1, 3] } } });
+  assert.doesNotMatch((await scan(root)).report, /Overrides composition/);
+  await manifest('test.direct', { op: 'test-rebuild', level: 4 });
+  assert.match((await scan(root)).report, /Overrides composition/);
+  await manifest('test.direct');
+  await descriptor(rules);
+  assert.doesNotMatch((await scan(root)).report, /Overrides composition/);
+  await manifest('test.direct', { fade_tiles: 65 });
+  assert.match((await scan(root)).report, /Overrides composition/);
+  await manifest('test.direct', { fade_tiles: 0 });
+  await manifest('test.other', { op: 'patch-asset', payload_sha256: 'b'.repeat(64) });
+  assert.match((await scan(root)).report, /Overrides composition/);
+  await fs.rm(path.join(mods, 'test.other.jc2mod.json'));
+  await fs.mkdir(path.join(dropzone, 'other'));
+  await fs.writeFile(path.join(dropzone, 'other', texture), 'duplicate');
+  const { report } = await scan(root);
+  assert.match(report, /Duplicate override/);
+  assert.match(report, /Overrides composition/);
 });
 
 test('manifests with large or unusual composition data scan without manifest errors', async t => {
@@ -1016,7 +1067,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   const download = { game: [game.id], localPath: 'Renamed download (2).zip' };
   const folder = path.join(dir, 'wrapper', 'FOMOD');
   await fs.mkdir(folder, { recursive: true });
-  await fs.copyFile('gameart.jpg', path.join(folder, 'Cover.jpg'));
+  await fs.copyFile('gameart.png', path.join(folder, 'Cover.jpg'));
   await fs.writeFile(path.join(folder, 'ModuleConfig.xml'),
     '<config><moduleImage path="fomod\\cover.jpg"/></config>');
   await fs.writeFile(path.join(folder, 'Info.xml'), '<fomod>' + ' '.repeat(200000) + '<Name>Music &amp; Talk</Name>' +
@@ -1028,7 +1079,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     description: 'Music & more', shortDescription: 'Music & more', category: '4', source: 'user-generated',
   });
   const { pictureUrl } = await extractImage({ download });
-  assert.deepEqual(await fs.readFile(new URL(pictureUrl)), await fs.readFile('gameart.jpg'));
+  assert.deepEqual(await fs.readFile(new URL(pictureUrl)), await fs.readFile('gameart.png'));
   assert.deepEqual(await extractImage({ download, meta: { pictureUrl: 'existing' } }), {});
   assert.deepEqual(await extractImage({ download, meta: { source: 'nexus' } }), {});
   assert.deepEqual(await extract({ download, meta: { source: 'nexus' } }), {});
@@ -1286,10 +1337,10 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     const styles = await fs.readFile(sheet, 'ascii');
     const rules = styles.split('}');
     for (const [selector, image] of [
-      ['/294/tile.jpg', 'gameart.jpg'],
-      ['/294/thumbnail.jpg', 'icon.jpg'],
-      ['img[src$="/icon_cache/justcause2.jpg"]', 'icon.jpg'],
-      ['button[aria-label="Just Cause 2"] > img.object-cover', 'icon.jpg'],
+      ['/294/tile.jpg', 'gameart.png'],
+      ['/294/thumbnail.jpg', 'icon.png'],
+      ['img[src$="/icon_cache/justcause2.jpg"]', 'icon.png'],
+      ['button[aria-label="Just Cause 2"] > img.object-cover', 'icon.png'],
     ]) {
       const rule = rules.find(s => s.includes(selector));
       assert.ok(rule?.includes((await fs.readFile(image)).toString('base64')), selector);

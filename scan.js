@@ -127,21 +127,47 @@ async function selectContributions(root, mod) {
   return mod.contributions[key];
 }
 
-/**
- * Lists the asset names a manifest composes and the loose file digests it accepts for each.
- * @remarks '*' accepts any loose file, for targets whose mip chain Asset Composition rebuilds.
- * Asset Composition validates manifests. Entries this cannot read are skipped.
- */
-async function manifestAssets(root, mod) {
+function acceptsRebuild(asset, rule, edit) {
+  if (!Array.isArray(rule?.extensions) || !rule.extensions.includes(path.win32.extname(asset)) ||
+      path.win32.basename(asset) !== asset) return false;
+  const ranges = rule.integers ?? {};
+  return typeof ranges === 'object' && !Array.isArray(ranges) && Object.entries(ranges).every(([key, range]) =>
+    Array.isArray(range) && range.length === 2 && range.every(Number.isSafeInteger) && range[0] <= range[1] &&
+    (!Object.hasOwn(edit, key) || (Number.isSafeInteger(edit[key]) && edit[key] >= range[0] && edit[key] <= range[1])));
+}
+
+/** Returns accepted loose file digests, or '*' for a rebuild declared by the installed framework. */
+function looseBases(item, capability) {
+  if (capability?.loose !== true || !Array.isArray(item.operations) || item.operations.length !== 1) return [];
+  const edit = item.operations[0];
+  if (typeof edit?.op !== 'string') return [];
+  const rules = capability.looseOperations;
+  if (edit.op === 'patch-asset') {
+    if (!Array.isArray(edit.loose)) return [];
+    const digests = [];
+    for (const variant of edit.loose) {
+      if (typeof variant?.rebuild === 'string') {
+        if (acceptsRebuild(item.asset, rules?.[variant.rebuild], variant)) return ['*'];
+      } else if (typeof variant?.expect_sha256 === 'string' && /^[a-f0-9]{64}$/.test(variant.expect_sha256)) {
+        digests.push(variant.expect_sha256);
+      }
+    }
+    return digests;
+  }
+  if (!acceptsRebuild(item.asset, rules?.[edit.op], edit) || edit.deflate || 'payload_sha256' in edit ||
+      'loose' in edit || !Array.isArray(edit.sources) || edit.sources.length !== 1) return [];
+  const hash = edit.sources[0]?.hash;
+  return Number.isInteger(hash) && hash > 0 && hash <= 0xffffffff &&
+    typeof edit.expect_sha256 === 'string' && /^[a-f0-9]{64}$/.test(edit.expect_sha256) ? ['*'] : [];
+}
+
+async function manifestAssets(root, mod, capabilities) {
   const items = await selectContributions(root, mod);
   if (!Array.isArray(items)) return [];
   const assets = [];
   for (const item of items) {
     if (typeof item?.asset !== 'string' || !item.asset) continue;
-    const operations = item.schema === 'jc2.asset-delta/1' && Array.isArray(item.operations) ? item.operations : [];
-    const compatible = operations.flatMap(edit => Array.isArray(edit?.loose) ? edit.loose : [])
-      .map(variant => variant?.rebuild === 'dds-mips' ? '*' : variant?.expect_sha256)
-      .filter(digest => typeof digest === 'string');
+    const compatible = looseBases(item, capabilities?.[item.schema]);
     assets.push({ name: path.win32.basename(item.asset).toLowerCase(), compatible });
   }
   return assets;
@@ -177,6 +203,11 @@ async function scan(root) {
   const ids = new Map();
   const targets = new Map();
   const folder = path.join(ac, 'mods');
+  let capabilities;
+  try {
+    const descriptor = JSON.parse(await fs.readFile(path.join(folder, 'jc2.asset-composition.jc2settings.json'), 'utf8'));
+    capabilities = descriptor.assetComposition;
+  } catch {}
   const manifests = (await entries(folder)).filter(e => e.isFile() && e.name.endsWith('.jc2mod.json'));
   for (const entry of manifests) {
     let mod;
@@ -190,7 +221,7 @@ async function scan(root) {
       if (ids.has(mod.id)) issues.push('Duplicate ID ' + mod.id + ': ' + ids.get(mod.id) + ', ' + entry.name);
       ids.set(mod.id, entry.name);
     }
-    for (const target of await manifestAssets(root, mod).catch(() => [])) {
+    for (const target of await manifestAssets(root, mod, capabilities).catch(() => [])) {
       if (!targets.has(target.name)) targets.set(target.name, []);
       targets.get(target.name).push(target.compatible);
     }
@@ -210,19 +241,11 @@ async function scan(root) {
   }
   if (manifests.length && !composer) issues.push('Install Asset Composition for the deployed manifests.');
   if (manifests.length && composer && !enabled) issues.push('Composition disabled. Check AssetComposition/compose.enabled.');
-  let compatibleFramework = false;
-  let rebuildsMips = false;
-  try {
-    const descriptor = JSON.parse(await fs.readFile(path.join(folder, 'jc2.asset-composition.jc2settings.json'), 'utf8'));
-    const delta = descriptor.assetComposition?.['jc2.asset-delta/1'];
-    compatibleFramework = delta?.loose === true;
-    rebuildsMips = Array.isArray(delta?.looseRebuild) && delta.looseRebuild.includes('dds-mips');
-  } catch {}
   for (const [name, recipes] of targets) {
     const loose = assets.get(name);
     if (!loose) continue;
-    if (composer && enabled && compatibleFramework && loose.length === 1) {
-      const exact = recipes.filter(recipe => !(rebuildsMips && recipe.includes('*')));
+    if (composer && enabled && loose.length === 1) {
+      const exact = recipes.filter(recipe => !recipe.includes('*'));
       if (!exact.length) continue;
       const digest = exact.every(recipe => recipe.length) && await fs.readFile(path.join(root, loose[0])).then(hash, () => '');
       if (digest && exact.every(recipe => recipe.includes(digest))) continue;

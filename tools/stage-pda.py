@@ -18,7 +18,8 @@ def stage_variants(builder, game, stage, mod, variants, stock):
     if variants is None:
         output = stage.parent / "pda.blz"
         output.write_bytes(tool["build"](game, None))
-        stage_blz(stock, output, stage, mod, patches=True)
+        copies = tool["member_copies"](game) if "member_copies" in tool else None
+        stage_blz(stock, output, stage, mod, patches=True, member_copies=copies)
         return
     defaults = dict(sorted(tool["DEFAULTS"].items()))
     requires = variants.get("requires", {})
