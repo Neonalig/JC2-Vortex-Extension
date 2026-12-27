@@ -22,10 +22,18 @@ Vortex checks Steam libraries, GOG installations and Windows registry entries. T
 
 ## Optional Vulkan Renderer
 
+DXVK translates Direct3D 10 to Vulkan and may help with decal crashes on modern hardware. To keep DirectX and decals, [Bug Fixes](https://github.com/Neonalig/JC2-Bug-Fixes) skips invalid decal triangles.
+
 1. Close JC2. Accept the optional offer on first activation or choose Check Setup in the Mods toolbar, then Create DXVK Mod. Existing DXGI or Direct3D 10/11 wrappers block setup.
 2. Confirm the download. Vortex checks the [DXVK 3.2.1 release](https://github.com/doitsujin/dxvk/releases/tag/v3.2.1) and the three Win32 DLLs against SHA-256 hashes. Setup imports a JC2 DXVK Win32 ZIP and stages the mod disabled. Use **Package DXVK Mod** in **Check Setup** to package an older managed install of the same release. Older source tarballs already in Downloads can be removed there.
 3. Enable DXVK and deploy. Check for d3d10core.dll, d3d11.dll and dxgi.dll beside JustCause2.exe. Launch JC2 and check menus, overlays and gameplay.
 4. To restore Direct3D, exit JC2, disable DXVK and redeploy. Check that all three files are gone.
+
+CUDAVK adds experimental support for the original GPU Water Simulation and Bokeh Filter on non-NVIDIA GPUs, including AMD and Intel. Choose **Create Both Mods** during DXVK setup. If you already use the managed DXVK mod or have the same three DXVK 3.2.1 DLLs deployed, choose **Check Setup > Install CUDAVK**. [Asset Composition 1.33.0](https://github.com/Neonalig/JC2-Asset-Composition) adds Monitor and Display Mode to Resolution Settings for both renderers. Disable the old DXVK Display Preview and redeploy with DXVK enabled.
+
+We don't have AMD or Intel cards to test. How does CUDAVK work on yours? We'd appreciate a [report](https://github.com/Neonalig/CUDAVK/issues/new) with your GPU, driver version and what happened with GPU Water Simulation and Bokeh Filter. Working setups help just as much as bug reports.
+
+Vortex checks the [CUDAVK release](https://github.com/Neonalig/CUDAVK/releases/tag/v0.1.2) ZIP and the staged files against SHA-256 hashes. Enable both mods, deploy and turn on the effects in JC2. CUDAVK needs Vulkan 1.3 and replaces cudart.dll, cufft.dll and dxvk.conf. Disable CUDAVK and redeploy to restore the originals before removing DXVK.
 
 DXVK requires a [compatible Vulkan GPU and driver](https://github.com/doitsujin/dxvk/wiki/Driver-support).
 [Windows support is unofficial](https://github.com/doitsujin/dxvk/wiki/Windows). Performance varies. Remove the DXVK mod to repeat setup.
@@ -169,7 +177,7 @@ The extension adds local JC2 categories on activation and after Nexus category r
 | Parachute Improvements, Wingsuit and [Falling Control](https://github.com/Neonalig/JC2-Falling-Control) | Movement |
 | Independent Tether | Grappling Hook |
 | Asset Composition | Frameworks |
-| 4 GB Patch, DXVK | Performance |
+| 4 GB Patch, DXVK, CUDAVK | Performance |
 | Ultimate ASI Loader | Utilities |
 | Panau Radio and station packs | Audio |
 
@@ -178,7 +186,7 @@ The extension adds local JC2 categories on activation and after Nexus category r
 Run `npm ci --ignore-scripts` once, then `build.ps1` with PowerShell 7. The offline build writes the support ZIP to releases/. The stylesheet targets the JC2 Nexus tile and thumbnail in Vortex 2.11 using the [Steam library capsule and app icon](https://steamdb.info/app/8190/info/). The game logo remains available as a fallback.
 
 Run `node --test test.js "*.test.js"` with Node 22. Set JC2_STOCK to a clean supported executable, JC2_PACKAGE to an extracted extension directory, JC2_LOADER to the official 9.7.4 Win32 ZIP and JC2_DLL to its extracted dinput8.dll for the simulated deployment tests.
-Set JC2_DXVK to the official dxvk-3.2.1.tar.gz to test Vulkan packaging, staging and deployment guards. Set JC2_7Z to Vortex's bundled 7z.exe to test with the same ZIP tool.
+Set JC2_DXVK to the official dxvk-3.2.1.tar.gz to test Vulkan packaging, staging and deployment guards. Set JC2_CUDAVK to the pinned CUDAVK Win32 ZIP to test both setup paths. Set JC2_7Z to Vortex's bundled 7z.exe to test with the same ZIP tool.
 
 [Extension guide](https://github.com/Nexus-Mods/Vortex/wiki/MODDINGWIKI-Developers-General-Creating-a-game-extension) | [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v9.7.4) | [Loader license](vendor/LICENSE.txt) | [NTCore 4GB Patch](https://ntcore.com/4gb-patch/)
 

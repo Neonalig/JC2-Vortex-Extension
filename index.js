@@ -20,6 +20,8 @@ const generatePatch = 'Generate Patch';
 const installLoader = 'Install ASI Loader';
 const createDXVK = 'Create DXVK Mod';
 const packageDXVK = 'Package DXVK Mod';
+const installCUDAVK = 'Install CUDAVK';
+const createBoth = 'Create Both Mods';
 
 async function installMod(api, files) {
   async function select(units) {
@@ -157,28 +159,44 @@ function main(context) {
       const result = await current();
       const sameProfile = () => profileId && selectors.activeProfile(api.getState())?.id === profileId;
       if (!result || result.root !== root || !sameProfile()) return;
+      let both = false;
       if (kind === 'patch') {
         if (result.patch !== 'Available') return;
         const confirm = await api.showDialog('question', generatePatch, {
           text: 'Generate a 4 GB patch from your copy of JustCause2.exe? The patched copy loses its Windows signature.',
         }, [{ label: 'Cancel' }, { label: generatePatch }]);
         if (confirm.action !== generatePatch) return;
+      } else if (kind === 'cudavk') {
+        if (managed.existing(kind)) return;
+        const confirm = await api.showDialog('question', installCUDAVK, {
+          text: descriptions.cudavk + '\n\nDownload CUDAVK ' + packages.cudavk.version +
+            ' from GitHub? Enable CUDAVK and DXVK, then deploy from Mods.',
+        }, [{ label: 'Cancel' }, { label: installCUDAVK }]);
+        if (confirm.action !== installCUDAVK) return;
       } else if (kind === 'dxvk') {
         const repack = managed.canPackageDXVK();
         if (!repack && (managed.existing(kind) || (await wrappers(root)).length)) return;
         if (automatic && await files.stat(offerMarker()).catch(() => undefined)) return;
         const label = repack ? packageDXVK : createDXVK;
+        const offerBoth = !repack && !managed.existing('cudavk');
+        const buttons = [{ label: 'Cancel' }, { label }];
+        if (offerBoth) buttons.push({ label: createBoth });
         const confirm = await api.showDialog('question', label, {
           text: repack ? 'Create a ZIP from the verified DXVK files already in Vortex staging?' :
             descriptions.dxvk + '\n\nDownload DXVK ' + packages.dxvk.version +
-              ' from GitHub and create a disabled mod? Enable DXVK and deploy from Mods to try Vulkan.',
-        }, [{ label: 'Cancel' }, { label }]);
+              ' from GitHub and create a disabled mod? Enable DXVK and deploy from Mods to try Vulkan.' +
+              (offerBoth ? '\n\n' + descriptions.cudavk + ' Create Both Mods also downloads CUDAVK ' +
+                packages.cudavk.version + ' from GitHub as a separate disabled mod.' : ''),
+        }, buttons);
         await files.writeFile(offerMarker(), '1').catch(err => log('warn', 'Could not save DXVK prompt preference', { error: err.message }));
-        if (confirm.action !== label) return;
+        both = offerBoth && confirm.action === createBoth;
+        if (!both && confirm.action !== label) return;
       } else if (result.loader !== 'Missing') return;
       if (!sameProfile()) return;
       await managed.install(kind, root, result);
-      log('info', kind === 'dxvk' ? 'JC2 DXVK mod staged' : 'JC2 setup mod deployed and verified', { kind });
+      if (both && sameProfile()) await managed.install('cudavk', root, result);
+      log('info', kind === 'dxvk' || kind === 'cudavk' ? 'JC2 graphics mod staged' :
+        'JC2 setup mod deployed and verified', { kind, both });
     } finally {
       refresh();
     }
@@ -213,6 +231,7 @@ function main(context) {
     const dxvk = managed.existing('dxvk');
     if (!graphics.length && !dxvk) buttons.push({ label: createDXVK });
     if (managed.canPackageDXVK()) buttons.push({ label: packageDXVK });
+    if (await managed.canInstallCUDAVK(root)) buttons.push({ label: installCUDAVK });
     const status = dxvk ? 'Manage DXVK on the Mods page' :
       graphics.length ? 'Existing graphics files: ' + graphics.join(', ') : 'Optional';
     const { action } = await api.showDialog('info', 'Just Cause 2 Setup', {
@@ -222,6 +241,7 @@ function main(context) {
     if (action === 'Open Dropzone') return util.opn(path.join(root, 'dropzone'));
     if (action === 'Find Framework') return util.opn(packages.frameworkUrl);
     if (action === installLoader) return fix('loader', root);
+    if (action === installCUDAVK) return fix('cudavk', root);
     if (action === createDXVK || action === packageDXVK) return fix('dxvk', root);
     if (action === generatePatch) return fix('patch', root);
     if (action === 'Restore Original') {
@@ -351,7 +371,7 @@ function main(context) {
       await managed.refreshCovers();
       const { mods, downloads } = api.getState().persistent;
       for (const mod of Object.values(mods?.[id] ?? {})) {
-        if (!mod.archiveId || mod.attributes?.pictureUrl || mod.attributes?.jc2Setup) continue;
+        if (!mod.archiveId || mod.attributes?.pictureUrl || (mod.attributes?.jc2Setup && mod.attributes.jc2Setup !== 'cudavk')) continue;
         const download = downloads?.files?.[mod.archiveId];
         if (download?.state !== 'finished') continue;
         const { pictureUrl } = await attributes({ download, meta: mod.attributes });

@@ -4,19 +4,21 @@ const { pathToFileURL } = require('url');
 const fs = require('fs').promises;
 const { prepare, hash, inspect } = require('./patch');
 const { scan } = require('./scan');
-const { loader, dxvk } = require('./packages.json');
+const { loader, dxvk, cudavk } = require('./packages.json');
 const vulkan = require('./dxvk');
 const { categoryId } = require('./categories');
-const { cacheCover } = require('./fomod-info');
+const { cacheCover, fomodAttributes } = require('./fomod-info');
 
 const game = 'justcause2';
 const exe = 'JustCause2.exe';
 const loaderUrl = 'https://github.com/ThirteenAG/Ultimate-ASI-Loader';
+const cudavkUrl = 'https://github.com/Neonalig/CUDAVK';
 const dxvkUrl = 'https://github.com/doitsujin/dxvk';
 const descriptions = {
   patch: "On 64-bit Windows, the 4 GB patch raises JC2's memory limit from 2 GB to 4 GB. This can reduce out-of-memory crashes with high-resolution textures.",
   loader: 'Ultimate ASI Loader lets ASI plugins run custom code inside Just Cause 2. This allows mods to change gameplay mechanics and fix engine bugs.',
-  dxvk: 'DXVK translates Direct3D 10 to Vulkan. Windows support is unofficial. Requires a compatible GPU and driver. Performance and overlay compatibility vary.',
+  cudavk: 'CUDAVK adds experimental support for the original GPU Water Simulation and Bokeh Filter on non-NVIDIA cards, including AMD and Intel. Requires DXVK and Vulkan 1.3. Replaces cudart.dll, cufft.dll and dxvk.conf while deployed.\n\nWe don\'t have AMD or Intel cards to test. How did it go on yours? Please share your GPU, driver version and results on GitHub, whether the effects worked or not.',
+  dxvk: 'DXVK translates Direct3D 10 to Vulkan and may help with decal crashes on modern hardware. Prefer DirectX? Bug Fixes skips invalid decal triangles while keeping decals enabled. Windows support is unofficial.',
 };
 
 function request(api, event, ...args) {
@@ -61,7 +63,19 @@ function setupMods(api, { selectors, actions, util, log }, coverFolder) {
   const profile = () => selectors.activeProfile(api.getState());
   const location = () => selectors.discoveryByGame(api.getState(), game)?.path;
   const staged = mod => path.join(selectors.installPathForGame(api.getState(), game), mod.installationPath);
-  const existing = kind => mods().find(mod => mod.attributes?.jc2Setup === kind);
+  const existing = kind => mods().find(mod => mod.attributes?.jc2Setup === kind ||
+    (kind === 'cudavk' && mod.attributes?.name === 'CUDAVK' && mod.attributes?.author === 'Neonalig'));
+
+  async function canInstallCUDAVK(root) {
+    if (existing('cudavk')) return false;
+    const renderer = existing('dxvk');
+    try {
+      await vulkan.validate(renderer ? staged(renderer) : root, root);
+      return true;
+    } catch {
+      return false;
+    }
+  }
   const canPackageDXVK = () => {
     const mod = existing('dxvk');
     return Boolean(mod && !mod.archiveId && mod.attributes.version === dxvk.version && actions.setModArchiveId);
@@ -184,6 +198,41 @@ function setupMods(api, { selectors, actions, util, log }, coverFolder) {
     };
     ensureActive();
     let mod = existing(kind);
+    if (kind === 'cudavk') {
+      if (!await canInstallCUDAVK(root)) return;
+      const { downloadId } = await download(api, selectors, cudavk);
+      ensureActive();
+      if (existing(kind)) return;
+      const installed = mods().find(m => m.archiveId === downloadId);
+      const id = installed?.id || await request(api, 'start-install-download', downloadId,
+        { allowAutoEnable: false, profileId: p.id });
+      ensureActive();
+      mod = mods().find(m => m.id === id);
+      if (!mod) throw new Error('Vortex did not install CUDAVK.');
+      if (!installed) api.store.dispatch(actions.setModEnabled(p.id, id, false));
+      let size = 0;
+      for (const [file, digest] of Object.entries(cudavk.files)) {
+        const data = await fs.readFile(path.join(staged(mod), file));
+        if (hash(data) !== digest)
+          throw new Error('The installed CUDAVK file does not match the verified release: ' + file);
+        size += data.length;
+      }
+      const state = api.getState();
+      const record = state.persistent.downloads.files[downloadId];
+      const info = await fomodAttributes({ download: record, meta: mod.attributes }, state, selectors.downloadPathForGame, coverFolder);
+      ensureActive();
+      const attributes = {
+        ...metadata(kind, 'CUDAVK', size), ...info, logicalFileName: 'CUDAVK',
+        author: 'Neonalig', version: cudavk.version, variant: 'Win32',
+        homepage: cudavkUrl, source: 'website', url: cudavkUrl,
+        installTime: mod.attributes?.installTime ?? new Date(),
+      };
+      for (const [key, value] of Object.entries(attributes)) {
+        if (mod.attributes?.[key] === value || (installed && mod.attributes?.[key] != null)) continue;
+        api.store.dispatch(actions.setModAttribute(game, id, key, value));
+      }
+      return;
+    }
     if (kind === 'dxvk' && canPackageDXVK()) {
       const stage = staged(mod);
       const files = await vulkan.readStage(stage);
@@ -284,7 +333,7 @@ function setupMods(api, { selectors, actions, util, log }, coverFolder) {
     }
   }
 
-  return { existing, canPackageDXVK, install, refreshCovers };
+  return { existing, canPackageDXVK, canInstallCUDAVK, install, refreshCovers };
 }
 
 module.exports = { setupMods, descriptions };

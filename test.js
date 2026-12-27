@@ -943,7 +943,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   const dll = path.join(dir, 'dinput8.dll');
   const backup = exe + '.vortex_backup';
   let choice = 'Close', existing = false, triggered = 0;
-  let confirmDXVK = false, downloads = 0, deployments = 0;
+  let confirmDXVK = false, both = false, downloads = 0, deployments = 0;
   async function deploy() {
     await hooks['will-deploy'](profile.id);
     for (const mod of Object.values(mods)) {
@@ -970,16 +970,27 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
       } else if (name === 'start-download') {
         const [urls, info, file, callback, mode, options] = args;
         downloads++;
-        const pkg = choice === 'Create DXVK Mod' ? packages.dxvk : packages.loader;
+        const pkg = file === packages.cudavk.name ? packages.cudavk :
+          choice === 'Create DXVK Mod' ? packages.dxvk : packages.loader;
         assert.deepEqual(urls, [pkg.url]);
         assert.equal(info.game, game.id);
         assert.equal(file, pkg.name);
         assert.equal(mode, 'never');
         assert.equal(options.allowInstall, false);
-        const downloadId = pkg === packages.dxvk ? 'dxvkRaw' : 'downloaded';
+        const downloadId = pkg === packages.cudavk ? 'cudaZip' : pkg === packages.dxvk ? 'dxvkRaw' : 'downloaded';
         if (existing) callback({ name: 'AlreadyDownloaded', downloadId });
         else callback(null, downloadId);
       } else if (name === 'start-install-download') {
+        if (args[0] === 'cudaZip') {
+          assert.deepEqual(args[1], { allowAutoEnable: false, profileId: profile.id });
+          const target = path.join(staging, 'cuda');
+          mods.cuda = { id: 'cuda', installationPath: 'cuda', attributes: {}, archiveId: args[0] };
+          fs.mkdir(target, { recursive: true }).then(() => {
+            require('node:child_process').execFileSync('tar', ['-xf', path.join(dir, packages.cudavk.name),
+              '-C', target, ...Object.keys(packages.cudavk.files)]);
+          }).then(() => done(null, 'cuda'), done);
+          return true;
+        }
         assert.equal(args[0], 'downloaded');
         mods.loader = { id: 'loader', installationPath: 'loader', attributes: {}, archiveId: args[0] };
         fs.mkdir(path.join(staging, 'loader')).then(() =>
@@ -1014,6 +1025,12 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
       if (title === 'Create DXVK Mod') {
         assert.match(body.text, /disabled mod/);
         if (!confirmDXVK) return { action: 'Cancel' };
+        if (both) {
+          assert.ok(buttons.includes('Create Both Mods'));
+          assert.match(body.text, /Bug Fixes.*decals/);
+          assert.match(body.text, /experimental.*AMD and Intel/);
+          return { action: 'Create Both Mods' };
+        }
       }
       return { action: choice };
     },
@@ -1166,7 +1183,7 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   assert.equal(triggered, 6);
   choice = 'Cancel';
   await events['gamemode-activated']('justcause2');
-  assert.deepEqual(buttons, ['Cancel', 'Create DXVK Mod']);
+  assert.deepEqual(buttons, ['Cancel', 'Create DXVK Mod', 'Create Both Mods']);
   assert.equal(downloads, 0);
   choice = 'Close';
   await events['gamemode-activated']('justcause2');
@@ -1317,7 +1334,36 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
   if (process.env.JC2_DXVK) {
     await fs.copyFile(process.env.JC2_DXVK, dxvkArchive);
     dxvkSource.modInfo = { jc2SetupSource: 'dxvk' };
+    const cudaZip = path.join(dir, packages.cudavk.name);
+    state.persistent.downloads.files.cudaZip = { ...record, localPath: packages.cudavk.name };
+    if (process.env.JC2_CUDAVK) {
+      await fs.copyFile(process.env.JC2_CUDAVK, cudaZip);
+      both = true;
+    }
     await action();
+    if (both) {
+      const cuda = mods.cuda.attributes;
+      assert.equal(cuda.jc2Setup, 'cudavk');
+      assert.equal(cuda.name, 'CUDAVK');
+      assert.equal(cuda.author, 'Neonalig');
+      assert.equal(cuda.version, packages.cudavk.version);
+      assert.equal(cuda.category, '25');
+      assert.equal(cuda.source, 'website');
+      assert.ok(cuda.modSize > 0);
+      assert.match(cuda.description, /AMD and Intel/);
+      assert.match(cuda.description, /GPU, driver version and results/);
+      assert.match(cuda.pictureUrl, /^file:/);
+      assert.ok((await fs.stat(new URL(cuda.pictureUrl))).size > 0);
+      delete cuda.pictureUrl;
+      await events.startup();
+      assert.match(cuda.pictureUrl, /^file:/);
+      assert.equal(profile.modState.cuda.enabled, false);
+      choice = 'Close';
+      await action();
+      assert.ok(!buttons.includes('Install CUDAVK'));
+      delete mods.cuda;
+      both = false;
+    }
     const dxvk = mods[dxvkId];
     assert.equal(dxvk.archiveId, 'dxvkZip');
     await assert.rejects(fs.stat(dxvkArchive), { code: 'ENOENT' });
@@ -1327,7 +1373,8 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
     assert.equal(zipMetadata.author, 'doitsujin');
     assert.equal(zipMetadata.version, packages.dxvk.version);
     assert.equal(zipMetadata.jc2Setup, 'dxvk');
-    assert.ok((await extractImage({ download })).pictureUrl);
+    assert.match(zipMetadata.description, /Bug Fixes.*decals/);
+    assert.equal((await extractImage({ download })).pictureUrl, dxvk.attributes.pictureUrl);
     assert.equal(dxvk.attributes.jc2Setup, 'dxvk');
     assert.equal(dxvk.attributes.category, '25');
     assert.equal(dxvk.attributes.version, packages.dxvk.version);
@@ -1351,6 +1398,35 @@ test('Vortex registration, installer, deployment and optional dependency flow', 
       assert.equal(patch.hash(await fs.readFile(path.join(source, file))), hash);
       await assert.rejects(fs.stat(path.join(dir, file)), { code: 'ENOENT' });
     }
+    assert.ok(buttons.includes('Install CUDAVK'));
+    choice = 'Install CUDAVK';
+    await fs.writeFile(cudaZip, 'invalid');
+    await assert.rejects(action(), /verification failed/);
+    assert.equal(mods.cuda, undefined);
+    if (process.env.JC2_CUDAVK) {
+      await fs.copyFile(process.env.JC2_CUDAVK, cudaZip);
+      await action();
+      assert.equal(mods.cuda.attributes.jc2Setup, 'cudavk');
+      assert.equal(profile.modState.cuda.enabled, false);
+      assert.equal(profile.modState[dxvkId].enabled, false);
+      assert.equal(deployments, before.deployments);
+      mods.cuda.attributes = await extract({ download: state.persistent.downloads.files.cudaZip });
+      choice = 'Close';
+      await action();
+      assert.ok(!buttons.includes('Install CUDAVK'));
+      delete mods.cuda;
+    }
+    choice = 'Close';
+    delete mods[dxvkId];
+    for (const file of Object.keys(packages.dxvk.files))
+      await fs.copyFile(path.join(source, file), path.join(dir, file));
+    await action();
+    assert.ok(buttons.includes('Install CUDAVK'));
+    await fs.writeFile(wrapper, 'different wrapper');
+    await action();
+    assert.ok(!buttons.includes('Install CUDAVK'));
+    for (const file of Object.keys(packages.dxvk.files)) await fs.unlink(path.join(dir, file));
+    mods[dxvkId] = dxvk;
     delete dxvk.archiveId;
     delete state.persistent.downloads.files.dxvkZip;
     await fs.unlink(path.join(dir, download.localPath));

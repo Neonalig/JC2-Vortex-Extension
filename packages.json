@@ -17,5 +17,16 @@
       "dxgi.dll": "2fa0fd986c7dc7991a1a615d91cbe3136af6a32f238ffcd53bb81aea08f5d8f8"
     }
   },
+  "cudavk": {
+    "version": "0.1.2",
+    "url": "https://github.com/Neonalig/CUDAVK/releases/download/v0.1.2/CUDAVK-Win32-0.1.2.zip",
+    "name": "CUDAVK-Win32-0.1.2.zip",
+    "sha256": "d4fd7c1329302bbcb41700dfd797a0ad7a2d49f6a283d62b2b88052529392bdf",
+    "files": {
+      "cudart.dll": "23d7fdb9c1550cec3a09603d068dfe6bfc7baa22d9c2fa651310993907f5a004",
+      "cufft.dll": "0c12c89ba384def93533913eb942178dc7738a59625fd6e610518703102e4a73",
+      "dxvk.conf": "0cfbb69f5a6a69f95aa91a47e641c9218f3fb21bad8e5458fdd0a11092ff3deb"
+    }
+  },
   "frameworkUrl": "https://www.nexusmods.com/games/justcause2/mods?keyword=Asset%20Composition"
 }
