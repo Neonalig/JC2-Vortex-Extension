@@ -24,6 +24,37 @@ try {
     }
     if ($Unified) {
         $plugins = @($zip.Entries | Where-Object FullName -Like '*.asi')
+        $requiredFiles = $xml.SelectNodes('/config/requiredInstallFiles/file')
+        $settings = @($requiredFiles | Where-Object destination -Like '*.jc2settings.json')
+        if ($settings.Count) {
+            if ($settings.Count -ne 1 -or $xml.SelectSingleNode('/config/installSteps') -or
+                $xml.SelectSingleNode('/config/conditionalFileInstalls') -or
+                ($requiredFiles | Where-Object destination -Like '*.ini') -or $info.fomod.Version.EndsWith('-preview')) {
+                throw 'Expected a single release with settings managed in game'
+            }
+            $reader = [IO.StreamReader]::new($zip.GetEntry($settings[0].source.Replace('\','/')).Open())
+            try { $descriptor = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+            if ($descriptor.version -ne 1 -or !$descriptor.id -or !$descriptor.settings) {
+                throw 'Invalid mod settings descriptor'
+            }
+            if ($descriptor.asi -and $descriptor.asi -notin $plugins.FullName) {
+                throw "Missing declared plugin $($descriptor.asi)"
+            }
+            foreach ($plugin in $plugins) {
+                if ($plugin.Name -ne $plugin.FullName -or !$requiredFiles.Where({
+                    $_.source -eq $plugin.Name -and $_.destination -eq $plugin.Name
+                })) { throw "Expected a required root plugin: $($plugin.Name)" }
+            }
+            if ($descriptor.frameworkVersion -and !$info.SelectSingleNode('/fomod/Requires[@name="Asset Composition"]')) {
+                throw 'Missing Asset Composition mod rule'
+            }
+            if ($descriptor.author -and $descriptor.author -cne $info.fomod.Author) {
+                throw 'Mods menu and FOMOD authors differ'
+            }
+            Write-Output "Validated $Archive"
+            return
+        }
+        # Legacy installers predate settings descriptors and their plugin declarations.
         $pda = $info.fomod.Name -in @('Panau Map Tools', 'Black Market Improvements', 'Cut Content Dialogue', 'Cut Content Vehicles')
         if (!$pda -and ($plugins.Count -ne 1 -or $plugins[0].Name -ne $plugins[0].FullName)) {
             throw 'Expected one ASI at the root'
@@ -31,19 +62,6 @@ try {
         $manualIni = if ($info.fomod.Name -eq 'Black Market Improvements') { 'JC2BlackMarketWeaponIcons.ini' }
                      elseif ($pda) { 'JC2' + $info.fomod.Name.Replace(' ', '') + '.ini' }
                      else { [IO.Path]::ChangeExtension($plugins[0].Name, '.ini') }
-        $requiredFiles = $xml.SelectNodes('/config/requiredInstallFiles/file')
-        if ($requiredFiles | Where-Object destination -Like '*.jc2settings.json') {
-            if ((!$pda -and ($plugins.Count -ne 1 -or !$requiredFiles.Where({ $_.destination -eq $plugins[0].Name }))) -or
-                $xml.SelectSingleNode('/config/installSteps') -or $xml.SelectSingleNode('/config/conditionalFileInstalls') -or
-                ($requiredFiles | Where-Object destination -Like '*.ini') -or $info.fomod.Version.EndsWith('-preview')) {
-                throw 'Expected a single release with settings managed in game'
-            }
-            if ($info.fomod.Name -eq 'Panau Map Tools' -and !$info.SelectSingleNode('/fomod/Requires[@name="Asset Composition"]')) {
-                throw 'Missing Asset Composition mod rule'
-            }
-            Write-Output "Validated $Archive"
-            return
-        }
         $requiredPlugin = @($requiredFiles | Where-Object {
             $_.source -eq $plugins[0].Name -and $_.destination -eq $plugins[0].Name
         })

@@ -27,6 +27,12 @@ def stage_variants(builder, game, stage, mod, variants, stock):
     target = stage / "AssetComposition" / "mods"
     payload = target / mod
     payload.mkdir(parents=True)
+    build = tool["build"]
+    atlas = tool.get("marker_atlas")
+    if atlas:
+        build = tool["build_scripts"]
+        operation, data = atlas.operation(game, stock)
+        (payload / (operation["payload_sha256"] + ".bin")).write_bytes(data)
     contributions = {}
     for bits, *picks in product(product("01", repeat=len(defaults)), *choices.values()):
         settings = dict(zip(defaults, (bit == "1" for bit in bits), strict=True))
@@ -37,7 +43,7 @@ def stage_variants(builder, game, stage, mod, variants, stock):
         scratch = stage.parent / key
         scratch.mkdir()
         output = scratch / "pda.blz"
-        output.write_bytes(tool["build"](game, None, settings))
+        output.write_bytes(build(game, None, settings))
         stage_blz(stock, output, scratch, mod, patches=True)
         folder = scratch / "AssetComposition" / "mods"
         entries = json.loads((folder / (mod + ".jc2mod.json")).read_bytes())["contributions"]
@@ -47,6 +53,8 @@ def stage_variants(builder, game, stage, mod, variants, stock):
                 digest = sha256(data).hexdigest()
                 op["payload_sha256"] = digest
                 (payload / (digest + ".bin")).write_bytes(data)
+        if atlas:
+            entries[0]["operations"].append(operation)
         contributions[key] = entries
     options = {"file": variants["file"], "section": variants["section"], "flags": defaults}
     options["choices"] = choices
@@ -66,3 +74,6 @@ if __name__ == "__main__":
 
     stock = read_pda(game)
     stage_variants(builder, game, stage, build["id"], build.get("variants"), stock)
+    if build["id"] == "jc2.panau-map-tools" and (builder.parent / "heat_visibility.py").is_file():
+        from heat_visibility import stage as stage_heat
+        stage_heat(game, stage)
